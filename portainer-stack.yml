@@ -1,0 +1,34 @@
+services:
+  meterbalance-db:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: meterbalance
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: meterbalance
+    volumes:
+      - meterbalance-db:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U meterbalance -d meterbalance']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  meterbalance-web:
+    image: ghcr.io/michaele1410/meterbalance:v0.1.0
+    restart: unless-stopped
+    ports: ['2123:5000']
+    environment:
+      DB_HOST: meterbalance-db
+      DB_USER: meterbalance
+      DB_NAME: meterbalance
+      DB_PASS: ${DB_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      API_TOKEN: ${API_TOKEN}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      TZ: Europe/Berlin
+    depends_on:
+      meterbalance-db:
+        condition: service_healthy
+volumes:
+  meterbalance-db:

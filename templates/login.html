@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block body %}<article><h1>Anmeldung</h1><form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><label>Benutzer <input name="name" required></label><label>Passwort <input type="password" name="password" required></label><button>Anmelden</button></form></article>{% endblock %}

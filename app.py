@@ -1,0 +1,118 @@
+import os, io, csv, json, secrets
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+from functools import wraps
+from flask import Flask, render_template, request, redirect, url_for, session, abort, flash, Response
+from flask_sqlalchemy import SQLAlchemy
+from flask_wtf.csrf import CSRFProtect
+from sqlalchemy import URL
+from werkzeug.security import generate_password_hash, check_password_hash
+from openpyxl import load_workbook
+app=Flask(__name__)
+app.config.update(SECRET_KEY=os.environ['SECRET_KEY'], SQLALCHEMY_DATABASE_URI=os.getenv('DATABASE_URL') or URL.create('postgresql+psycopg',username=os.getenv('DB_USER'),password=os.getenv('DB_PASS'),host=os.getenv('DB_HOST'),database=os.getenv('DB_NAME')), MAX_CONTENT_LENGTH=10*1024*1024, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.getenv('COOKIE_SECURE','true')=='true')
+db=SQLAlchemy(app); csrf=CSRFProtect(app)
+class User(db.Model):
+ id=db.Column(db.Integer,primary_key=True); name=db.Column(db.String(100),unique=True); password=db.Column(db.Text,nullable=False)
+class Meter(db.Model):
+ id=db.Column(db.Integer,primary_key=True); name=db.Column(db.String(100),unique=True); unit=db.Column(db.String(20)); number=db.Column(db.String(100)); entity=db.Column(db.String(200)); archived=db.Column(db.Boolean,default=False)
+class Reading(db.Model):
+ id=db.Column(db.Integer,primary_key=True); meter_id=db.Column(db.Integer,db.ForeignKey('meter.id'),nullable=False); day=db.Column(db.Date,nullable=False); value=db.Column(db.Numeric(20,6),nullable=False); number=db.Column(db.String(100)); note=db.Column(db.Text); source=db.Column(db.String(30)); reset=db.Column(db.Boolean,default=False)
+ __table_args__=(db.UniqueConstraint('meter_id','day','number'),)
+class Contract(db.Model):
+ id=db.Column(db.Integer,primary_key=True); meter_id=db.Column(db.Integer,db.ForeignKey('meter.id')); provider=db.Column(db.String(200)); reference=db.Column(db.String(100)); customer=db.Column(db.String(100)); start=db.Column(db.Date); end=db.Column(db.Date); rate=db.Column(db.Numeric(14,6)); base=db.Column(db.Numeric(14,2)); vat=db.Column(db.Numeric(6,2)); advance=db.Column(db.Numeric(14,2))
+def auth(f):
+ @wraps(f)
+ def inner(*a,**k):
+  if not session.get('uid'): return redirect(url_for('login'))
+  return f(*a,**k)
+ return inner
+def num(v):
+ n=Decimal(str(v).replace(',','.')); assert n.is_finite() and n>=0; return n
+def day(v): return date.fromisoformat(v)
+def history(m): return Reading.query.filter_by(meter_id=m.id).order_by(Reading.day,Reading.id).all()
+def usage(rows):
+ out=[]; prev=None
+ for r in rows:
+  delta=None
+  if prev and not r.reset and r.number==prev.number and r.value>=prev.value: delta=r.value-prev.value
+  out.append((r,delta)); prev=r
+ return out
+@app.route('/login',methods=['GET','POST'])
+def login():
+ if request.method=='POST':
+  u=User.query.filter_by(name=request.form['name']).first()
+  if u and check_password_hash(u.password,request.form['password']): session.clear();session['uid']=u.id;return redirect('/')
+  flash('Anmeldung fehlgeschlagen')
+ return render_template('login.html')
+@app.post('/logout')
+def logout(): session.clear();return redirect('/login')
+@app.get('/')
+@auth
+def index():
+ meters=Meter.query.filter_by(archived=False).all(); return render_template('index.html',meters=meters,history=history,usage=usage,today=date.today().isoformat())
+@app.post('/meter')
+@auth
+def meter():
+ f=request.form; db.session.add(Meter(name=f['name'],unit=f['unit'],number=f['number'],entity=f.get('entity','')));db.session.commit();return redirect('/')
+@app.post('/reading')
+@auth
+def reading():
+ f=request.form;m=db.get_or_404(Meter,int(f['meter_id']))
+ try:
+  d=day(f['day']);v=num(f['value']);number=f['number'].strip();reset='reset' in f
+  assert d<=date.today() and number
+  prev=Reading.query.filter(Reading.meter_id==m.id,Reading.day<d).order_by(Reading.day.desc()).first()
+  nxt=Reading.query.filter(Reading.meter_id==m.id,Reading.day>d).order_by(Reading.day).first()
+  assert not prev or reset or (prev.number==number and prev.value<=v)
+  assert not nxt or nxt.reset or (nxt.number==number and nxt.value>=v)
+  db.session.add(Reading(meter_id=m.id,day=d,value=v,number=number,note=f.get('note'),source='manuell',reset=reset))
+  if not nxt: m.number=number
+  if f.get('provider'):
+   db.session.add(Contract(meter_id=m.id,provider=f['provider'],reference=f.get('reference'),customer=f.get('customer'),start=day(f.get('start') or f['day']),end=day(f['end']) if f.get('end') else None,rate=num(f['rate']) if f.get('rate') else None,base=num(f['base']) if f.get('base') else None,vat=num(f['vat']) if f.get('vat') else None,advance=num(f['advance']) if f.get('advance') else None))
+  db.session.commit();flash('Ablesung gespeichert')
+ except Exception: db.session.rollback();flash('Nicht gespeichert: Datum, Zahl, Zählerwechsel oder doppelte Ablesung prüfen.')
+ return redirect('/')
+@app.get('/history/<int:id>')
+@auth
+def detail(id):
+ m=db.get_or_404(Meter,id);return render_template('history.html',m=m,rows=usage(history(m)),contracts=Contract.query.filter_by(meter_id=id).order_by(Contract.start.desc()).all())
+@app.get('/export')
+@auth
+def export():
+ s=io.StringIO();w=csv.writer(s,delimiter=';');w.writerow(['Zähler','Datum','Nummer','Stand','Einheit','Verbrauch','Quelle'])
+ for m in Meter.query.all():
+  for r,d in usage(history(m)):w.writerow([m.name,r.day,r.number,r.value,m.unit,d,r.source])
+ return Response(s.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename=ablesungen.csv'})
+BLOCKS=[(4,'Strombezug','kWh'),(18,'Stromeinspeisung','kWh'),(29,'Balkonkraftwerk','kWh'),(36,'Wasser','m³'),(50,'Wasser außen','m³'),(64,'Fernwärme','MWh')]
+@app.route('/import',methods=['GET','POST'])
+@auth
+def import_excel():
+ rows=[]
+ if request.method=='POST':
+  try:
+   if 'confirm' in request.form:
+    rows=json.loads(request.form['rows'])
+    for x in rows:
+     m=Meter.query.filter_by(name=x['name']).first()
+     if not m: m=Meter(name=x['name'],unit=x['unit'],number=x['number']);db.session.add(m);db.session.flush()
+     if not Reading.query.filter_by(meter_id=m.id,day=day(x['day']),number=x['number']).first():db.session.add(Reading(meter_id=m.id,day=day(x['day']),value=num(x['value']),number=x['number'],source='excel',reset=x['reset'],note='Excel: Nummer und Datum prüfen'))
+    db.session.commit();flash('Import gespeichert');return redirect('/')
+   wb=load_workbook(request.files['file'],data_only=True,read_only=True);s=wb['2026']
+   for b,name,unit in BLOCKS:
+    prev=None
+    for c in range(4,16):
+     d=s.cell(b+3,c).value;v=s.cell(b+4,c).value
+     if isinstance(d,datetime) and isinstance(v,(int,float)) and d.date()<=date.today():
+      rows.append(dict(name=name,unit=unit,number=str(s.cell(b+2,2).value),day=d.date().isoformat(),value=str(v),reset=prev is not None and v<prev));prev=v
+  except Exception:db.session.rollback();flash('Import fehlgeschlagen');rows=[]
+ return render_template('import.html',rows=rows,payload=json.dumps(rows))
+@app.get('/api/v1/meters')
+def api():
+ token=os.getenv('API_TOKEN',''); supplied=request.headers.get('Authorization','')
+ if not token or not secrets.compare_digest(supplied,'Bearer '+token):abort(401)
+ return [{'id':m.id,'name':m.name,'unit':m.unit,'value':str(r[-1].value) if (r:=history(m)) else None,'date':r[-1].day.isoformat() if r else None} for m in Meter.query.filter_by(archived=False)]
+@app.cli.command('init-db')
+def init_db():
+ db.create_all()
+ if not User.query.first():
+  p=os.environ['ADMIN_PASSWORD'];assert len(p)>=12;db.session.add(User(name=os.getenv('ADMIN_USER','admin'),password=generate_password_hash(p)));db.session.commit()

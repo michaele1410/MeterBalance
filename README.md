@@ -1,0 +1,16 @@
+# MeterBalance v0.1.0 – Entwicklungsprototyp
+
+Nicht produktionsreif. Eigenständige Implementierung, BottleBalance konnte nicht geklont werden. Keine privaten Excel-Daten enthalten.
+
+## Installation zum Testen
+1. Dateien in neues Repository michaele1410/MeterBalance übernehmen.
+2. Tag v0.1.0 pushen; GitHub Actions baut das Image. GHCR-Paket öffentlich machen oder Registry-Zugang in Portainer konfigurieren.
+3. Portainer: Stack aus portainer-stack.yml erstellen. DB_PASSWORD, SECRET_KEY, ADMIN_PASSWORD (mindestens 12 Zeichen), API_TOKEN als unterschiedliche zufällige Geheimnisse setzen. HTTPS verwenden. Nur für lokalen HTTP-Test COOKIE_SECURE=false setzen.
+4. Port 2123 öffnen, Login admin mit ADMIN_PASSWORD. Passwort wird nur beim ersten Start gesetzt. Nicht öffentlich exponieren: Login-Rate-Limit und 2FA fehlen.
+5. Excel-Import: Blatt 2026 prüfen. Bei unklaren Zählernummern oder fortgeschriebenen Werten nicht bestätigen. OLD und Jahresübersicht werden noch nicht importiert. Fernwärme MWh ist eine Annahme. Wechsel werden als Unterbrechung der Differenzberechnung behandelt, fehlende Ausbau-/Einbauwerte nicht geschätzt.
+
+## HA (nur lesende REST-API vorhanden)
+GET /api/v1/meters mit Authorization: Bearer <API_TOKEN> liefert aktuelle Stände. MQTT Discovery, HA-Datenübernahme und automatische Ablesung fehlen noch. Entity-ID ist reserviert, ohne Funktion.
+
+## Offene Funktionen
+BottleBalance-Design/Login, 2FA, Rollen, Audit, Sammelablesung, Korrekturen, vollständiger historischer Import, Vertragsvorbelegung, exakte Wechselbilanz, Tarifkosten, Diagramme, Temperatur, MQTT, HA-Import, Erinnerungen, Fotos, PDF/XLSX-Export, Migrationen, Backup-Oberfläche, automatisierte Tests. CSV-Export vorhanden. Datenbank per pg_dump sichern. Docker-Laufzeit nicht getestet.
