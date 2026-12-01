@@ -6,9 +6,9 @@ from flask import Flask, render_template, request, redirect, url_for, session, a
 from flask_sqlalchemy import SQLAlchemy
 from flask_wtf.csrf import CSRFProtect
 from sqlalchemy import URL
+from jinja2 import Undefined
 from werkzeug.security import generate_password_hash, check_password_hash
 from openpyxl import load_workbook
-from jinja2 import Undefined
 app=Flask(__name__)
 app.config.update(SECRET_KEY=os.environ['SECRET_KEY'], SQLALCHEMY_DATABASE_URI=os.getenv('DATABASE_URL') or URL.create('postgresql+psycopg',username=os.getenv('DB_USER'),password=os.getenv('DB_PASS'),host=os.getenv('DB_HOST'),database=os.getenv('DB_NAME')), MAX_CONTENT_LENGTH=10*1024*1024, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.getenv('COOKIE_SECURE','true')=='true')
 db=SQLAlchemy(app); csrf=CSRFProtect(app)
@@ -39,13 +39,9 @@ def usage(rows):
   out.append((r,delta)); prev=r
  return out
 @app.template_filter('de')
-def german(value, places=2):
-    if value is None or isinstance(value, Undefined):
-        return "–"
-
-    return f'{value:,.{places}f}'.translate(
-        str.maketrans(',.', '.,')
-    )
+def german(value, places=3):
+ if value is None or isinstance(value, Undefined): return '–'
+ return f'{value:,.{places}f}'.translate(str.maketrans(',.','.,'))
 @app.template_filter('datum')
 def german_date(value): return value.strftime('%d.%m.%Y') if value else '–'
 @app.get('/batch')
@@ -83,7 +79,7 @@ def batch_save():
 def login():
  if request.method=='POST':
   u=User.query.filter_by(name=request.form['name']).first()
-  if u and check_password_hash(u.password,request.form['password']): session.clear();session['uid']=u.id;return redirect('/')
+  if u and check_password_hash(u.password,request.form['password']): return begin_login(u)
   flash('Anmeldung fehlgeschlagen')
  return render_template('login.html')
 @app.post('/logout')
@@ -137,9 +133,11 @@ def import_excel():
     for x in rows:
      m=Meter.query.filter_by(name=x['name']).first()
      if not m: m=Meter(name=x['name'],unit=x['unit'],number=x['number']);db.session.add(m);db.session.flush()
-     if not Reading.query.filter_by(meter_id=m.id,day=day(x['day']),number=x['number']).first():db.session.add(Reading(meter_id=m.id,day=day(x['day']),value=num(x['value']),number=x['number'],source='excel',reset=x['reset'],note='Excel: Nummer und Datum prüfen'))
+     if not Reading.query.filter_by(meter_id=m.id,day=day(x['day'])).first():db.session.add(Reading(meter_id=m.id,day=day(x['day']),value=num(x['value']),number=x['number'],source='excel',reset=x['reset'],note='Excel: Nummer und Datum prüfen'))
     db.session.commit();flash('Import gespeichert');return redirect('/')
    wb=load_workbook(request.files['file'],data_only=True,read_only=True);s=wb['2026']
+   from historical import historical_rows
+   rows.extend(historical_rows(wb))
    for b,name,unit in BLOCKS:
     prev=None
     for c in range(4,16):
@@ -172,4 +170,8 @@ def analytics():
  rows=history(m) if m else []
  labels=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'] if period=='month' else ['Q1','Q2','Q3','Q4'] if period=='quarter' else ['Jahr']
  data={'labels':labels,'series':[{'name':str(y),'values':summarize(rows,y,period)} for y in (year-2,year-1,year)],'unit':m.unit if m else '', 'points':[{'label':r.day.isoformat(),'value':float(r.value),'reset':bool(r.reset or (i and (r.number!=rows[i-1].number or r.value<rows[i-1].value)))} for i,r in enumerate(rows) if r.day.year==year]}
+ data['series']=[x for x in data['series'] if any(v is not None for v in x['values']) or x['name']==str(year)]
  return render_template('analytics.html',meters=meters,m=m,year=year,period=period,data=data)
+
+from extensions import register
+begin_login=register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day)

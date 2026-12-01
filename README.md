@@ -15,8 +15,11 @@ GET /api/v1/meters mit Authorization: Bearer <API_TOKEN> liefert aktuelle Ständ
 ## Offene Funktionen
 BottleBalance-Design/Login, 2FA, Rollen, Audit, Sammelablesung, Korrekturen, vollständiger historischer Import, Vertragsvorbelegung, exakte Wechselbilanz, Tarifkosten, Diagramme, Temperatur, MQTT, HA-Import, Erinnerungen, Fotos, PDF/XLSX-Export, Migrationen, Backup-Oberfläche, automatisierte Tests. CSV-Export vorhanden. Datenbank per pg_dump sichern. Docker-Laufzeit nicht getestet.
 
-## v0.2.0-alpha.2
-Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.2.0-alpha.2 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
+## v0.2.0-alpha.3
+Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.2.0-alpha.3 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
 
 ## alpha.2
 Grafische Auswertung je Zähler, Monats-/Quartals-/Jahresvergleich, Zählerstandsverlauf, PNG-Export. Lokales Canvas-JavaScript ohne CDN. Differenzen nach Abschlussdatum, keine interpolierten Kalenderwerte. Kein Schemawechsel. Vor Update PostgreSQL sichern. Docker-Laufzeittest noch offen. Kosten-, Temperatur-, MQTT- und historische Import-Erweiterungen sind noch nicht enthalten.
+
+## Alpha.3 – Entwicklungsstand
+Neue Tabellen werden beim Start mit create_all ergänzt; keine bestehende Tabelle wird gelöscht. SECRET_KEY unverändert sichern (verschlüsselte TOTP-Geheimnisse). Historische Nummern sind Platzhalter; Übergang zu 2026 und Wechsel prüfen. OLD importiert nur Jahre vor 2026; Jahresübersicht ist aggregiert. Kosten sind ausschließlich variable Teilkosten, keine Abrechnung. Canvas bleibt vorerst erhalten. Kein PostgreSQL-/Browser-/2FA-Laufzeittest in der Erstellungsumgebung.

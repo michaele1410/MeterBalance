@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% block body %}<article><h1>Zwei-Faktor-Anmeldung</h1><form method="post"><input type="hidden" name="csrf_token" value="{{csrf_token()}}"><label>Authenticator- oder Wiederherstellungscode <input name="code" autocomplete="one-time-code" required></label><button>Anmelden</button></form></article>{% endblock %}
