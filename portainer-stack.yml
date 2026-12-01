@@ -16,7 +16,7 @@ services:
       retries: 10
   meterbalance-web:
     container_name: meterbalance-web
-    image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-dev6
+    image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-dev7
     restart: always
     ports: ['2128:5000']
     healthcheck:

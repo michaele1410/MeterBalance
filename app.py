@@ -203,3 +203,6 @@ def healthz():
  except Exception:
   db.session.rollback()
   return {'status':'unavailable'},503
+
+from backup import register as register_backup
+register_backup(app,db,auth)

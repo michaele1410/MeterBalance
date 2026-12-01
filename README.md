@@ -15,8 +15,8 @@ GET /api/v1/meters mit Authorization: Bearer <API_TOKEN> liefert aktuelle Ständ
 ## Offene Funktionen
 BottleBalance-Design/Login, 2FA, Rollen, Audit, Sammelablesung, Korrekturen, vollständiger historischer Import, Vertragsvorbelegung, exakte Wechselbilanz, Tarifkosten, Diagramme, Temperatur, MQTT, HA-Import, Erinnerungen, Fotos, PDF/XLSX-Export, Migrationen, Backup-Oberfläche, automatisierte Tests. CSV-Export vorhanden. Datenbank per pg_dump sichern. Docker-Laufzeit nicht getestet.
 
-## v0.3.0-beta.1-dev6
-Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.3.0-beta.1-dev6 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
+## v0.3.0-beta.1-dev7
+Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.3.0-beta.1-dev7 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
 
 ## alpha.2
 Grafische Auswertung je Zähler, Monats-/Quartals-/Jahresvergleich, Zählerstandsverlauf, PNG-Export. Lokales Canvas-JavaScript ohne CDN. Differenzen nach Abschlussdatum, keine interpolierten Kalenderwerte. Kein Schemawechsel. Vor Update PostgreSQL sichern. Docker-Laufzeittest noch offen. Kosten-, Temperatur-, MQTT- und historische Import-Erweiterungen sind noch nicht enthalten.
@@ -40,5 +40,8 @@ Jahreshochrechnung in Bilanz & Kosten: lineare Hochrechnung aus mindestens 30 be
 ### Strombilanz (dev5)
 `ENERGY_AC_CONFIRMED=true` erst setzen, wenn PV und BKW getrennte AC-Erzeugungszähler sind und alle sechs Messpunkte dieselbe Bilanzgrenze haben. `ENERGY_SOLAR_ONLY=true` zusätzlich nur bei ausschließlich solarer Speicherladung und Einspeisung. Nettoquoten sind Intervallschätzungen; Speicherverluste und Ladezustandsänderungen werden nicht separat erfasst. Standardmäßig bleiben unbestätigte Kennzahlen leer.
 
-## v0.3.0-beta.1-dev6
+## v0.3.0-beta.1-dev7
 MQTT-Ausgabe vollständig entfernt; HA-REST-Ablesung bleibt erhalten. Alte MQTT-Variablen können aus Portainer entfernt werden. Bereits veröffentlichte retained Discovery-Nachrichten werden nicht automatisch gelöscht. Historische Arbeitspreise werden zusätzlich als lokale SVG-Diagramme angezeigt (keine Chart.js-Abhängigkeit). Backup/Restore, vollständiger historischer Import und saisonale Prognose bleiben offen. Vor Update Datenbank sichern.
+
+### Datensicherung (dev7)
+Unter System → Datensicherung können Anwendungsdaten als JSON gesichert und ersetzt werden. Anmeldung, 2FA und Umgebungsvariablen bleiben unverändert. Sicherungen bis 9 MiB; größere Datenbanken mit pg_dump sichern. Vor Wiederherstellung Scheduler stoppen und keine parallelen Änderungen vornehmen. PostgreSQL-Integrationstest steht aus.
