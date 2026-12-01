@@ -8,6 +8,7 @@ from flask_wtf.csrf import CSRFProtect
 from sqlalchemy import URL
 from werkzeug.security import generate_password_hash, check_password_hash
 from openpyxl import load_workbook
+from jinja2 import Undefined
 app=Flask(__name__)
 app.config.update(SECRET_KEY=os.environ['SECRET_KEY'], SQLALCHEMY_DATABASE_URI=os.getenv('DATABASE_URL') or URL.create('postgresql+psycopg',username=os.getenv('DB_USER'),password=os.getenv('DB_PASS'),host=os.getenv('DB_HOST'),database=os.getenv('DB_NAME')), MAX_CONTENT_LENGTH=10*1024*1024, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=os.getenv('COOKIE_SECURE','true')=='true')
 db=SQLAlchemy(app); csrf=CSRFProtect(app)
@@ -38,9 +39,13 @@ def usage(rows):
   out.append((r,delta)); prev=r
  return out
 @app.template_filter('de')
-def german(value, places=3):
- if value is None: return '–'
- return f'{value:,.{places}f}'.translate(str.maketrans(',.','.,'))
+def german(value, places=2):
+    if value is None or isinstance(value, Undefined):
+        return "–"
+
+    return f'{value:,.{places}f}'.translate(
+        str.maketrans(',.', '.,')
+    )
 @app.template_filter('datum')
 def german_date(value): return value.strftime('%d.%m.%Y') if value else '–'
 @app.get('/batch')
