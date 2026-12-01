@@ -12,8 +12,10 @@ def register(app,db,Meter,Reading,auth,history):
  def config(m): return db.session.get(Config,m.id)
  def kind(m): return config(m).role if config(m) else role(m.name)
  def states():
-  url=os.environ['HA_URL'].rstrip('/')+'/api/states'
-  r=requests.get(url,headers={'Authorization':'Bearer '+os.environ['HA_TOKEN']},timeout=15);r.raise_for_status();return r.json()
+  base=os.getenv('HA_URL','').strip(); token=os.getenv('HA_TOKEN','').strip()
+  if not base or not token: raise ValueError('HA_URL oder HA_TOKEN fehlt im Container')
+  url=base.rstrip('/')+'/api/states'
+  r=requests.get(url,headers={'Authorization':'Bearer '+token},timeout=15);r.raise_for_status();return r.json()
  def sync():
   ss={s['entity_id']:s for s in states()}; count=0; errors=[]
   for m in Meter.query.filter_by(archived=False):
@@ -40,7 +42,16 @@ def register(app,db,Meter,Reading,auth,history):
     if request.form.get('action')=='sync':flash(str(sync()))
     elif request.form.get('action')=='load':entities=states()
     else:
-     m=db.get_or_404(Meter,int(request.form['meter_id']));c=config(m) or Config(meter_id=m.id);c.role=request.form['role'];assert c.role in ROLES;c.automatic='automatic' in request.form;c.places=int(request.form['places']);assert 0<=c.places<=6;m.entity=request.form['entity'];db.session.add(c);db.session.commit();flash('Gespeichert')
-   except Exception:db.session.rollback();flash('HA-Aktion fehlgeschlagen: Konfiguration, Sensor oder Verbindung prüfen')
+     m=db.session.get(Meter,int(request.form['meter_id']));c=config(m) or Config(meter_id=m.id);c.role=request.form['role'];assert c.role in ROLES;c.automatic='automatic' in request.form;c.places=int(request.form['places']);assert 0<=c.places<=6;m.entity=request.form['entity'].strip();db.session.add(c);db.session.commit();flash('Gespeichert')
+   except Exception as exc:
+    db.session.rollback()
+    app.logger.exception('HA-Aktion fehlgeschlagen')
+    if isinstance(exc,requests.HTTPError): flash(f'HA HTTP-Fehler: {exc.response.status_code}')
+    elif isinstance(exc,requests.RequestException): flash('HA-Verbindung fehlgeschlagen: URL, Netzwerk und TLS prüfen')
+    elif isinstance(exc,ValueError) and str(exc).startswith('HA_URL'): flash(str(exc))
+    else: flash(f'HA-Aktion fehlgeschlagen ({type(exc).__name__}). Details im Container-Log.')
+  if request.method=='POST' and request.form.get('action')=='save':
+   try: entities=states()
+   except Exception: pass
   return render_template('integration.html',meters=Meter.query.all(),config=config,kind=kind,roles=ROLES,entities=entities)
  return kind
