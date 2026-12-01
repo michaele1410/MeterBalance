@@ -1,7 +1,8 @@
 {% for name, raw in tariff_history|groupby('0') %}{% set entries=raw|rejectattr('2.rate','none')|sort(attribute='2.start')|list %}{% if entries %}
 <details><summary>{{name}} – Arbeitspreis im Zeitverlauf</summary><svg viewBox="0 0 640 220" role="img" aria-label="Historische Arbeitspreise" style="width:100%;max-width:800px;color:inherit" xmlns="http://www.w3.org/2000/svg">
-{% set vals=entries|map(attribute='2.rate')|list %}{% set top=([0.000001]+vals)|max %}
-{% for item in entries %}{% set x=55+loop.index0*550/(entries|length) %}{% set w=550/(entries|length) %}{% set y=170-140*(item[2].rate|float)/(top|float) %}
-<rect x="{{x}}" y="{{y}}" width="{{w*0.8}}" height="{{170-y}}" fill="#3989c8"><title>{{item[2].start|datum}}: {{item[2].rate|de(6)}} € je Tarifeinheit</title></rect><text x="{{x}}" y="{{y-5}}" fill="currentColor" font-size="11">{{item[2].rate|de(4)}}</text><text x="{{x}}" y="190" fill="currentColor" font-size="10">{{item[2].start|datum}}</text>
-{% endfor %}</svg><p>Tarifwechsel in Reihenfolge, nicht zeitproportional. Beträge in Euro je Tarifeinheit.</p></details>
+{% set vals=entries|map(attribute='2.rate')|list %}{% set top=([0.000001]+vals)|max %}{% set first=entries[0][2].start %}{% set last=entries[-1][2].start %}{% set span=[1,(last-first).days]|max %}
+<path d="M55 20 V170 H605" fill="none" stroke="currentColor"/>
+{% for item in entries %}{% set x=55+(item[2].start-first).days*550/span %}{% set y=170-140*(item[2].rate|float)/(top|float) %}
+<circle cx="{{x}}" cy="{{y}}" r="5" fill="#3989c8"><title>{{item[2].start|datum}}: {{item[2].rate|de(6)}} € je Tarifeinheit</title></circle>
+{% endfor %}<text x="55" y="190" fill="currentColor" font-size="11">{{first|datum}}</text>{% if first!=last %}<text x="605" y="190" text-anchor="end" fill="currentColor" font-size="11">{{last|datum}}</text>{% endif %}</svg><p>Zeitproportionale Tarifwechsel; Punkte zeigen den jeweiligen Tarifbeginn, keine Aussage über Vertragslücken.</p></details>
 {% endif %}{% endfor %}

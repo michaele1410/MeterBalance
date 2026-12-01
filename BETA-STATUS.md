@@ -10,3 +10,6 @@ AC-Bilanz mit expliziter Freigabe, bedingte Nettoquoten, Netzbezug/Einspeisung i
 
 ## dev6
 MQTT entfällt auf Wunsch. Lokale Arbeitspreisdiagramme ergänzt. Offen: vollständiger Excel-Import, Backup/Restore, differenzierte Prognosen, weitere Diagramme. Keine Live-Tests.
+
+## dev9
+Tarifeingabe in Cent oder Euro, Energiebezugsmenge auswählbar, Grundpreis monatlich oder jährlich. Bestehende Tarife unverändert; Speicherung weiterhin in Euro je Zählereinheit und Euro pro Monat (2 Dezimalstellen). Excel-Import: kurze OLD-Zeilen abgesichert. Keine Live-Tests.

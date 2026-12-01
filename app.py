@@ -127,21 +127,17 @@ def import_excel():
  if request.method=='POST':
   try:
    if 'confirm' in request.form:
+    from historical import convert_value
     rows=json.loads(request.form['rows'])
     for x in rows:
      m=Meter.query.filter_by(name=x['name']).first()
      if not m: m=Meter(name=x['name'],unit=x['unit'],number=x['number']);db.session.add(m);db.session.flush()
-     if not Reading.query.filter_by(meter_id=m.id,day=day(x['day'])).first():db.session.add(Reading(meter_id=m.id,day=day(x['day']),value=num(x['value']),number=x['number'],source='excel',reset=x['reset'],note='Excel: Nummer und Datum prüfen'))
+     if not Reading.query.filter_by(meter_id=m.id,day=day(x['day'])).first():db.session.add(Reading(meter_id=m.id,day=day(x['day']),value=convert_value(x['value'],x['unit'],m.unit),number=x['number'],source='excel',reset=x['reset'],note='Excel: Nummer und Datum prüfen'))
     db.session.commit();flash('Import gespeichert');return redirect('/')
-   wb=load_workbook(request.files['file'],data_only=True,read_only=True);s=wb['2026']
-   from historical import historical_rows
-   rows.extend(historical_rows(wb))
-   for b,name,unit in BLOCKS:
-    prev=None
-    for c in range(4,16):
-     d=s.cell(b+3,c).value;v=s.cell(b+4,c).value
-     if isinstance(d,datetime) and isinstance(v,(int,float)) and d.date()<=date.today():
-      rows.append(dict(name=name,unit=unit,number=str(s.cell(b+2,2).value),day=d.date().isoformat(),value=str(v),reset=prev is not None and v<prev));prev=v
+   from historical import workbook_rows
+   wb=load_workbook(request.files['file'],data_only=True,read_only=True)
+   try: rows=workbook_rows(wb)
+   finally: wb.close()
   except Exception:db.session.rollback();flash('Import fehlgeschlagen');rows=[]
  return render_template('import.html',rows=rows,payload=json.dumps(rows))
 @app.get('/api/v1/meters')
