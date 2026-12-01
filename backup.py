@@ -22,6 +22,7 @@ def decode(v,c):
   n=Decimal(v)
   if not n.is_finite(): raise ValueError('Ungültige Zahl')
   return n
+ if c.name=='input_prices' and isinstance(v,dict): return v
  if type(v) is not t: raise ValueError('Ungültiger Datentyp')
  return v
 
@@ -51,6 +52,7 @@ def register(app,db,auth):
    for t in ts:
     rows[t.name]=[]
     for r in doc['tables'][t.name]:
+     if t.name=='tariff' and 'input_prices' not in r: r['input_prices']=None
      if set(r)!=set(t.columns.keys()): raise ValueError('Tabellenschema passt nicht')
      rows[t.name].append({c.name:decode(r[c.name],c) for c in t.columns})
    with db.engine.begin() as conn:
