@@ -123,7 +123,8 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
  @app.get('/balance')
  @auth
  def balance():
-  from energy import monthly,daily,tariff_at
+  from energy import monthly,daily,tariff_at,electricity_balance
+  import os
   from datetime import timedelta
   import calendar
   year=request.args.get('year',date.today().year,type=int)
@@ -151,13 +152,16 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
     aa=[a for a in adv if a.contract_id==c.id and a.start<=d]
     if aa:paid+=max(aa,key=lambda a:a.start).amount/n
     else:advance_missing+=1
-   costs.append(dict(name=m.name,total=total if days and not missing else None,missing=missing,days=days,paid=paid if days and not advance_missing and not missing else None,income=k=='export'))
+   from forecasting import annual_projection
+   projection=annual_projection(year, days, total, missing, date.today())
+   costs.append(dict(projection=projection,name=m.name,total=total if days and not missing else None,missing=missing,days=days,paid=paid if days and not advance_missing and not missing else None,income=k=='export'))
   energy=[]
   for month in range(1,13):
    required=('import','export','pv','bkw','charge','discharge'); groups={k:[data[m.id] for m in meters if roles[m.id]==k and m.unit=='kWh'] for k in required}
    if not all(groups.values()):continue
    common=set.intersection(*(set(x) for g in groups.values() for x in g));ds=[d for d in common if d.year==year and d.month==month]
    if not ds:continue
-   v={k:sum(x[d] for x in g for d in ds) for k,g in groups.items()};gen=v['pv']+v['bkw'];load=gen+v['import']-v['export']-v['charge']+v['discharge'];energy.append(dict(month=month,days=len(ds),generation=gen,load=load if load>=0 else None,charge=v['charge'],discharge=v['discharge']))
-  return render_template('balance.html',year=year,series=series,costs=costs,energy=energy)
+   v={k:sum(x[d] for x in g for d in ds) for k,g in groups.items()}
+   energy.append(dict(month=month,days=len(ds),**electricity_balance(v,os.getenv('ENERGY_AC_CONFIRMED')=='true',os.getenv('ENERGY_SOLAR_ONLY')=='true')))
+  return render_template('balance.html',year=year,series=series,costs=costs,energy=energy,tariff_history=[(m.name,c,t) for m in meters for c in Contract.query.filter_by(meter_id=m.id).all() for t in Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all()])
  return begin_login

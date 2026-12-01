@@ -193,3 +193,13 @@ def export_xlsx():
 
 from extras import register as register_extras
 register_extras(app,db,Meter,Reading,Contract,auth,history)
+
+@app.get('/healthz')
+def healthz():
+ from sqlalchemy import text
+ try:
+  db.session.execute(text('SELECT 1'))
+  return {'status':'ok'}
+ except Exception:
+  db.session.rollback()
+  return {'status':'unavailable'},503

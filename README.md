@@ -15,8 +15,8 @@ GET /api/v1/meters mit Authorization: Bearer <API_TOKEN> liefert aktuelle Ständ
 ## Offene Funktionen
 BottleBalance-Design/Login, 2FA, Rollen, Audit, Sammelablesung, Korrekturen, vollständiger historischer Import, Vertragsvorbelegung, exakte Wechselbilanz, Tarifkosten, Diagramme, Temperatur, MQTT, HA-Import, Erinnerungen, Fotos, PDF/XLSX-Export, Migrationen, Backup-Oberfläche, automatisierte Tests. CSV-Export vorhanden. Datenbank per pg_dump sichern. Docker-Laufzeit nicht getestet.
 
-## v0.3.0-beta.1-dev2
-Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.3.0-beta.1-dev2 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
+## v0.3.0-beta.1-dev6
+Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.3.0-beta.1-dev6 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
 
 ## alpha.2
 Grafische Auswertung je Zähler, Monats-/Quartals-/Jahresvergleich, Zählerstandsverlauf, PNG-Export. Lokales Canvas-JavaScript ohne CDN. Differenzen nach Abschlussdatum, keine interpolierten Kalenderwerte. Kein Schemawechsel. Vor Update PostgreSQL sichern. Docker-Laufzeittest noch offen. Kosten-, Temperatur-, MQTT- und historische Import-Erweiterungen sind noch nicht enthalten.
@@ -32,3 +32,13 @@ HA_URL und HA_TOKEN als Container-Umgebungsvariablen setzen. Unter Home Assistan
 
 ### Entwicklungsstand beta.1-dev1
 Optionaler Scheduler: Dienst aus scheduler-compose.yml unter services ergänzen. HA_SYNC_TIME ist lokale Uhrzeit (Standard 00:05). Nach Neustart wird nach Fälligkeit erneut geprüft; bestehende Tagesablesungen werden übersprungen. Nur ein Scheduler-Dienst vorgesehen. Excel-Export enthält Ablesungen, keine vollständige Datenbanksicherung. HA-Vorschau zeigt umgerechnete Werte. Kein vollständiger Beta-Funktionsumfang; MQTT, Backup/Restore, SMTP, Zählerwechsel-Assistent, vollständiger historischer Import und Chart.js bleiben offen. Keine Live-Tests.
+
+### dev4
+Optionale monatliche E-Mail-Erinnerung: `REMINDER_DAY=1` bis `28` im Scheduler setzen (0 deaktiviert). Versand beim täglichen Scheduler-Lauf ab dem gewählten Monatstag, bei Erfolg in PostgreSQL protokolliert. SMTP muss im Scheduler konfiguriert sein. Bei Versandfehler erneuter Versuch beim nächsten täglichen Lauf. Bei Prozessabbruch zwischen Versand und Commit ist eine doppelte Mail möglich.
+Jahreshochrechnung in Bilanz & Kosten: lineare Hochrechnung aus mindestens 30 bewerteten Tagen des laufenden Jahres, keine saisonale oder tarifbasierte Zukunftsprognose.
+
+### Strombilanz (dev5)
+`ENERGY_AC_CONFIRMED=true` erst setzen, wenn PV und BKW getrennte AC-Erzeugungszähler sind und alle sechs Messpunkte dieselbe Bilanzgrenze haben. `ENERGY_SOLAR_ONLY=true` zusätzlich nur bei ausschließlich solarer Speicherladung und Einspeisung. Nettoquoten sind Intervallschätzungen; Speicherverluste und Ladezustandsänderungen werden nicht separat erfasst. Standardmäßig bleiben unbestätigte Kennzahlen leer.
+
+## v0.3.0-beta.1-dev6
+MQTT-Ausgabe vollständig entfernt; HA-REST-Ablesung bleibt erhalten. Alte MQTT-Variablen können aus Portainer entfernt werden. Bereits veröffentlichte retained Discovery-Nachrichten werden nicht automatisch gelöscht. Historische Arbeitspreise werden zusätzlich als lokale SVG-Diagramme angezeigt (keine Chart.js-Abhängigkeit). Backup/Restore, vollständiger historischer Import und saisonale Prognose bleiben offen. Vor Update Datenbank sichern.
