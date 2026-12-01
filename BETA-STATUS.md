@@ -1,0 +1,4 @@
+# Entwicklungsstand dev2
+Neu: MQTT Discovery für Zählerstände (manuell und nach Scheduler-Lauf), SMTP-Test und CLI-Erinnerung, Zähleranhänge bis 5 MB, explizite Aktualisierung heutiger HA-Ablesungen (keine manuellen Werte überschreiben), Zählerwechsel mit Ausbau- und Einbaustand am selben Tag (nur nach letzter Ablesung).
+MQTT_HOST, MQTT_PORT, MQTT_USER, MQTT_PASSWORD, MQTT_TLS (true für TLS) und SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM, SMTP_TO optional im Stack setzen. SMTP verwendet STARTTLS. Erinnerung per `flask --app app reminder` extern planen. Anhänge liegen in PostgreSQL. Vor Update pg_dump erstellen. Keine automatische Wiederherstellung.
+Offen: MQTT-Kostenwerte und Verfügbarkeitsstatus, vollständige Speicherkennzahlen, Kostenprognosen, Chart.js, vollständiger historischer Import, Backup/Restore-Oberfläche, integrierte Erinnerungsplanung, vertragsbezogene Anhänge, Sammelspeichern der HA-Konfiguration. Kein produktiv getestetes Beta-Release.
