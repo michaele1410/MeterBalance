@@ -10,7 +10,7 @@ on:
       version:
         description: 'Docker Image Version'
         required: true
-        default: 'v0.3.0-beta.1-dev7'
+        default: 'v0.3.0-beta.1-dev9'
 
 permissions:
   contents: read

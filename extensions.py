@@ -92,7 +92,12 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
      t.start=day(f['start'])
      if not c.start or t.start<c.start or (c.end and t.start>c.end): raise ValueError('Datum außerhalb des Vertrags')
      if a=='tariff':
-      for k in ('rate','base','vat','wastewater','capacity'): setattr(t,k,num(f[k]) if f.get(k) else None)
+      for k in ('rate','base','vat','wastewater','capacity'): setattr(t,k,None)
+      for k in ('vat','capacity'): setattr(t,k,num(f[k]) if f.get(k) else None)
+      from price_units import rate, monthly
+      if f.get('rate'): t.rate=rate(f['rate'],f.get('rate_currency','EUR'),f.get('rate_unit',m.unit),m.unit)
+      if f.get('base'): t.base=monthly(f['base'],f.get('base_period','month'))
+      if f.get('wastewater'): t.wastewater=rate(f['wastewater'],f.get('wastewater_currency','EUR'),m.unit,m.unit)
       if t.vat is not None and t.vat>100: raise ValueError('MwSt. prüfen')
      else: t.amount=num(f['amount'])
      db.session.add(t)
