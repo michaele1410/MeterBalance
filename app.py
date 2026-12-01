@@ -91,7 +91,7 @@ def index():
 @app.post('/meter')
 @auth
 def meter():
- f=request.form; db.session.add(Meter(name=f['name'],unit=f['unit'],number=f['number'],entity=f.get('entity','')));db.session.commit();return redirect('/')
+ f=request.form; db.session.add(Meter(name=f['name'],unit=f['unit'],number=f['number'],entity=f.get('entity','')));db.session.commit();return redirect('/manage')
 @app.post('/reading')
 @auth
 def reading():
@@ -152,21 +152,29 @@ def init_db():
  if not User.query.first():
   p=os.environ['ADMIN_PASSWORD'];assert len(p)>=12;db.session.add(User(name=os.getenv('ADMIN_USER','admin'),password=generate_password_hash(p)));db.session.commit()
 
-from analytics import summarize
+from dashboard import profile
 @app.get('/analytics')
 @auth
 def analytics():
- meters=Meter.query.order_by(Meter.name).all()
- m=db.session.get(Meter,request.args.get('meter',type=int)) if request.args.get('meter',type=int) else (meters[0] if meters else None)
+ meters=Meter.query.order_by(Meter.archived,Meter.name).all()
+ selected=request.args.get('meter',type=int)
+ m=next((x for x in meters if x.id==selected),None)
  year=request.args.get('year',date.today().year,type=int)
  if not 1900<=year<=2100: year=date.today().year
  period=request.args.get('period','month')
  if period not in ('month','quarter','year'): period='month'
- rows=history(m) if m else []
  labels=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'] if period=='month' else ['Q1','Q2','Q3','Q4'] if period=='quarter' else ['Jahr']
- data={'labels':labels,'series':[{'name':str(y),'values':summarize(rows,y,period)} for y in (year-2,year-1,year)],'unit':m.unit if m else '', 'points':[{'label':r.day.isoformat(),'value':float(r.value),'reset':bool(r.reset or (i and (r.number!=rows[i-1].number or r.value<rows[i-1].value)))} for i,r in enumerate(rows) if r.day.year==year]}
- data['series']=[x for x in data['series'] if any(v is not None for v in x['values']) or x['name']==str(year)]
- return render_template('analytics.html',meters=meters,m=m,year=year,period=period,data=data)
+ from energy import role
+ kind=app.extensions.get('meter_kind',lambda x:role(x.name))
+ cards=[]
+ for x in meters:
+  if x.archived and x!=m: continue
+  rows=history(x); k=kind(x); temp=k=='temperature'
+  current=profile(rows,year,period,temp)
+  previous=profile(rows,year-1,period,temp)
+  points=[dict(label=r.day.isoformat(),value=float(r.value),reset=bool(r.reset or (i and (r.number!=rows[i-1].number or r.value<rows[i-1].value))) and not temp) for i,r in enumerate(rows) if r.day.year==year]
+  cards.append(dict(id=x.id,name=x.name,unit=x.unit,role=k,current=current,previous=previous,points=points,last=rows[-1].day if rows else None))
+ return render_template('analytics.html',meters=meters,m=m,year=year,period=period,cards=cards,labels=labels,financial=app.extensions['balance_data'](year))
 
 from extensions import register
 begin_login=register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day)

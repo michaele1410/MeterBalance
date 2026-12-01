@@ -27,7 +27,7 @@ class TariffInputTest(unittest.TestCase):
  def test_gross_unchanged(self):
   from price_units import tariff_prices
   prices,_=tariff_prices(dict(rate='12,065',base='41,78',vat='19'),'kWh')
-  self.assertEqual(prices,dict(rate=Decimal('12.065'),base=Decimal('41.78')))
+  self.assertEqual(prices,dict(rate=Decimal('12.065'),base=Decimal('41.78'),wastewater=None,capacity=None))
  def test_net_base(self):
   from price_units import tariff_prices
   prices,_=tariff_prices(dict(base='100',base_tax='net',vat='19'),'kWh')
@@ -42,3 +42,24 @@ class TariffInputTest(unittest.TestCase):
   for k,v in meta.items():
    f.update({k:v['value'],k+'_currency':v['currency'],k+'_tax':v['tax'],k+('_unit' if k=='rate' else '_period'):v['basis']})
   self.assertEqual(tariff_prices(f,'MWh'),(prices,meta))
+ def test_additional_prices(self):
+  from price_units import tariff_prices
+  p,m=tariff_prices(dict(wastewater='250',wastewater_currency='ct',wastewater_tax='net',vat='19',capacity='120',capacity_period='year',capacity_tax='net'),'m³')
+  self.assertEqual(p['wastewater'],Decimal('2.975'))
+  self.assertEqual(p['capacity'],Decimal('11.9'))
+  self.assertEqual(m['capacity']['basis'],'year')
+
+class CapacityTest(unittest.TestCase):
+ def test_kw(self):
+  from price_units import tariff_prices
+  p,m=tariff_prices(dict(capacity='50.88',capacity_period='year',capacity_scope='kw',capacity_kw='20'),'MWh')
+  self.assertEqual(p['capacity'],Decimal('84.8'))
+  self.assertEqual(m['capacity']['kw'],'20')
+ def test_invalid_kw(self):
+  from price_units import tariff_prices
+  with self.assertRaises(ValueError): tariff_prices(dict(capacity='50',capacity_scope='kw',capacity_kw='0'),'MWh')
+ def test_separate_vat(self):
+  from price_units import tariff_prices
+  p,m=tariff_prices(dict(rate='2',rate_tax='net',vat='7',wastewater='3.21',wastewater_tax='net',wastewater_vat='0'),'m³')
+  self.assertEqual(p['rate'],Decimal('2.14'))
+  self.assertEqual(p['wastewater'],Decimal('3.21'))

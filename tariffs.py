@@ -12,7 +12,7 @@ def register_tariffs(db, Contract):
   id=db.Column(db.Integer,primary_key=True)
   contract_id=db.Column(db.Integer,db.ForeignKey('contract.id'),nullable=False)
   start=db.Column(db.Date,nullable=False)
-  rate=db.Column(db.Numeric(18,8)); base=db.Column(db.Numeric(14,2)); vat=db.Column(db.Numeric(6,2)); wastewater=db.Column(db.Numeric(18,8)); capacity=db.Column(db.Numeric(14,2))
+  rate=db.Column(db.Numeric(18,8)); base=db.Column(db.Numeric(20,8)); vat=db.Column(db.Numeric(6,2)); wastewater=db.Column(db.Numeric(18,8)); capacity=db.Column(db.Numeric(20,8))
   input_prices=db.Column(db.JSON,nullable=True)
   __table_args__=(db.UniqueConstraint('contract_id','start'),)
  class Advance(db.Model):
@@ -23,7 +23,8 @@ def register_tariffs(db, Contract):
  def migrate():
   from sqlalchemy import text
   db.session.execute(text("ALTER TABLE tariff ADD COLUMN IF NOT EXISTS input_prices JSON"))
-  db.session.commit()
+  db.session.execute(text("ALTER TABLE tariff ALTER COLUMN base TYPE NUMERIC(20,8)"))
+  db.session.execute(text("ALTER TABLE tariff ALTER COLUMN capacity TYPE NUMERIC(20,8)"))
   for c in Contract.query.all():
    if not c.start: continue
    if not Tariff.query.filter_by(contract_id=c.id).first() and any(x is not None for x in (c.rate,c.base,c.vat)):

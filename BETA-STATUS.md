@@ -16,3 +16,22 @@ Tarifeingabe in Cent oder Euro, Energiebezugsmenge auswählbar, Grundpreis monat
 
 ## dev10
 Saisonale Jahresprognose mit vollständigem Vorjahresprofil, sonst linearer Verbrauch; zukünftige hinterlegte Tarife tagesgenau. Keine Prognose bei Lücken seit Jahresbeginn oder fehlenden zukünftigen Tarifen. Gartenwasseranteil geschätzt. Keine Live-Tests.
+
+## dev12
+Grundpreis mit acht Nachkommastellen; bestehende Werte bleiben unverändert. Jahresgrundpreis aus Originaleingabe wird bei konsistentem gespeicherten Wert ohne Cent-Rundung zeitanteilig berechnet. Alte gerundete Tarife können durch erneutes Speichern aktualisiert werden. GitHub Actions führt vor Image-Build Tests und zweimalige PostgreSQL-Initialisierung aus. CI noch nicht ausgeführt; lokale PostgreSQL-/ARM64-Prüfung fehlt.
+
+## dev13
+Abwasser und Gesamtleistungspreis unterstützen Cent/Euro und Netto/Brutto; Leistungspreis monatlich oder jährlich. Kein automatischer kW-Multiplikator. Kapazitätsspalte auf acht Nachkommastellen erweitert. Rundungstest prüft Centgenauigkeit. PostgreSQL und Backup-Laufzeittests weiterhin offen.
+
+## dev14
+Leistungspreis pro kW oder Gesamtanschluss; Anschlussleistung je Tarif in input_prices gespeichert. Eigener Abwasser-MwSt.-Satz optional. Unabhängige Abwasser-Tarifhistorie noch offen. Keine Live-Tests.
+
+## dev16
+Dashboard: gemeinsame Bilanzberechnung, monatliche Kosten/Einnahmen und Sollabschläge, Prognose und Differenz, getrennte Wasserbeträge und Gartenwasserersparnis, monatliche PV-/Speicherkennzahlen. Finanz- und Energieansichten bleiben monatlich unabhängig vom Verbrauchsfilter. Keine neue Datenbankmigration. Eigenständige Abwassertarife und Meldefrist noch offen. 34 Tests erfolgreich, Backup-Modul lokal nicht importierbar (Flask fehlt); keine Live- oder Browserprüfung.
+
+## v0.3.0-beta.1-dev17
+- Einzelablesungsformular aus dem Dashboard entfernt; Ablesung weiterhin im eigenen Tab.
+
+## v0.3.0-beta.1-dev18
+
+Zähler hinzufügen in Zähler & Verträge verschoben; nach dem Anlegen Rückkehr zur Verwaltung.

@@ -93,11 +93,11 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
      if not c.start or t.start<c.start or (c.end and t.start>c.end): raise ValueError('Datum außerhalb des Vertrags')
      if a=='tariff':
       for k in ('rate','base','vat','wastewater','capacity'): setattr(t,k,None)
-      for k in ('vat','capacity'): setattr(t,k,num(f[k]) if f.get(k) else None)
+      for k in ('vat',): setattr(t,k,num(f[k]) if f.get(k) else None)
       from price_units import rate, tariff_prices
       prices,t.input_prices=tariff_prices(f,m.unit)
       t.rate=prices['rate'];t.base=prices['base']
-      if f.get('wastewater'): t.wastewater=rate(f['wastewater'],f.get('wastewater_currency','EUR'),m.unit,m.unit)
+      t.wastewater=prices['wastewater'];t.capacity=prices['capacity']
       if t.vat is not None and t.vat>100: raise ValueError('MwSt. prüfen')
      else: t.amount=num(f['amount'])
      db.session.add(t)
@@ -125,15 +125,13 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
   return render_template('edit.html',r=r,m=m)
  from integration import register as register_integration
  kind=register_integration(app,db,Meter,Reading,auth,history)
- @app.get('/balance')
- @auth
- def balance():
+ app.extensions["meter_kind"]=kind
+ def balance_data(year):
   from energy import monthly,daily,tariff_at,electricity_balance
   import os
   from datetime import timedelta
   import calendar
-  year=request.args.get('year',date.today().year,type=int)
-  if not 1900<=year<=2100:year=date.today().year
+  from price_units import daily_fixed
   series=[];costs=[]; meters=Meter.query.all(); data={m.id:dict(daily(history(m))) for m in meters}; roles={m.id:kind(m) for m in meters}
   for m in meters:
    k=roles[m.id]; rows=history(m); vals=monthly(rows,year) if k!='temperature' else [None]*12
@@ -142,7 +140,7 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
      vs=[r.value for r in rows if r.day.year==year and r.day.month==i+1];vals[i]=sum(vs)/len(vs) if vs else None
    series.append(dict(name=m.name,unit=m.unit,values=[float(v) if v is not None else None for v in vals]))
    if k not in ('import','export','water','heat'):continue
-   cs=Contract.query.filter_by(meter_id=m.id).all();ts=Tariff.query.all();adv=Advance.query.all();total=Decimal(0);paid=Decimal(0);missing=0;days=0;advance_missing=0;actual_costs={}
+   cs=Contract.query.filter_by(meter_id=m.id).all();ts=Tariff.query.all();adv=Advance.query.all();total=Decimal(0);paid=Decimal(0);missing=0;days=0;advance_missing=0;actual_costs={}; actual_advances={}; water_parts={}
    for d,v in data[m.id].items():
     if d.year!=year:continue
     days+=1;c,t=tariff_at(cs,ts,d)
@@ -151,11 +149,13 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
     if k=='water':
      gardens=[data[g.id].get(d) for g in meters if roles[g.id]=='garden']
      if any(x is None for x in gardens) or sum(gardens)>v:missing+=1;continue
-     amount+=(v-sum(gardens))*t.wastewater
-    n=Decimal(calendar.monthrange(d.year,d.month)[1]);amount+=((t.base or 0)+(t.capacity or 0))/n
+     water_parts[d]=(v*t.rate+daily_fixed(t,d),(v-sum(gardens))*t.wastewater,sum(gardens)*t.wastewater)
+     amount+=water_parts[d][1]
+    n=Decimal(calendar.monthrange(d.year,d.month)[1]);amount+=daily_fixed(t,d)
     total+=amount;actual_costs[d]=amount
     aa=[a for a in adv if a.contract_id==c.id and a.start<=d]
-    if aa:paid+=max(aa,key=lambda a:a.start).amount/n
+    if aa:
+     actual_advances[d]=max(aa,key=lambda a:a.start).amount/n;paid+=actual_advances[d]
     else:advance_missing+=1
    from forecasting import tariff_projection
    def future_price(d,v):
@@ -168,9 +168,10 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
      water_total=sum(data[m.id][x] for x in actual_costs)
      share=garden_total/water_total if water_total else Decimal(0)
      amount+=v*(1-share)*t.wastewater
-    return amount+((t.base or 0)+(t.capacity or 0))/Decimal(calendar.monthrange(d.year,d.month)[1])
+    return amount+daily_fixed(t,d)
    projection,method=tariff_projection(year,date.today(),data[m.id],actual_costs,future_price) if not missing else (None,None)
-   costs.append(dict(projection=projection,method=method,name=m.name,total=total if days and not missing else None,missing=missing,days=days,paid=paid if days and not advance_missing and not missing else None,income=k=='export'))
+   from dashboard import monthly_money
+   costs.append(dict(monthly=monthly_money(data[m.id],actual_costs,actual_advances,year),water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if days and not missing else None,missing=missing,days=days,paid=paid if days and not advance_missing and not missing else None,income=k=='export'))
   energy=[]
   for month in range(1,13):
    required=('import','export','pv','bkw','charge','discharge'); groups={k:[data[m.id] for m in meters if roles[m.id]==k and m.unit=='kWh'] for k in required}
@@ -179,5 +180,12 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    if not ds:continue
    v={k:sum(x[d] for x in g for d in ds) for k,g in groups.items()}
    energy.append(dict(month=month,days=len(ds),**electricity_balance(v,os.getenv('ENERGY_AC_CONFIRMED')=='true',os.getenv('ENERGY_SOLAR_ONLY')=='true')))
-  return render_template('balance.html',year=year,series=series,costs=costs,energy=energy,tariff_history=[(m.name,c,t) for m in meters for c in Contract.query.filter_by(meter_id=m.id).all() for t in Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all()])
+  return dict(year=year,series=series,costs=costs,energy=energy,tariff_history=[(m.name,c,t) for m in meters for c in Contract.query.filter_by(meter_id=m.id).all() for t in Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all()])
+ app.extensions['balance_data']=balance_data
+ @app.get('/balance')
+ @auth
+ def balance():
+  year=request.args.get('year',date.today().year,type=int)
+  if not 1900<=year<=2100:year=date.today().year
+  return render_template('balance.html',**balance_data(year))
  return begin_login
