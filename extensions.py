@@ -7,6 +7,9 @@ import pyotp,qrcode
 from cryptography.fernet import Fernet
 
 def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
+ from tariffs import register_tariffs, effective
+ Tariff,Advance,migrate=register_tariffs(db,Contract)
+ app.extensions["migrate_tariffs"]=migrate
  class Security(db.Model):
   id=db.Column(db.Integer,primary_key=True); secret=db.Column(db.Text); codes=db.Column(db.Text); last=db.Column(db.BigInteger,default=-1); failures=db.Column(db.Integer,default=0); blocked=db.Column(db.BigInteger,default=0)
  cipher=Fernet(base64.urlsafe_b64encode(hashlib.sha256(app.config['SECRET_KEY'].encode()).digest()))
@@ -66,14 +69,32 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
     elif a=='contract':
      c=db.get_or_404(Contract,int(f['id'])) if f.get('id') else Contract(meter_id=m.id)
      if c.meter_id!=m.id: abort(400)
-     c.provider=f['provider'];c.reference=f.get('reference');c.customer=f.get('customer');c.start=day(f['start']);c.end=day(f['end']) if f.get('end') else None
-     if c.end and c.end<c.start: raise ValueError('Vertragsende vor Beginn')
-     for k in ('rate','base','vat','advance'): setattr(c,k,num(f[k]) if f.get(k) else None)
+     start=day(f['start']);end=day(f['end']) if f.get('end') else None
+     if end and end<start: raise ValueError('Vertragsende vor Beginn')
+     for other in Contract.query.filter_by(meter_id=m.id).all():
+      if other.id!=c.id and other.start and (not end or other.start<=end) and (not other.end or other.end>=start): raise ValueError('Vertragszeiträume überschneiden sich')
+     if c.id and any(t.start<start or (end and t.start>end) for model in (Tariff,Advance) for t in model.query.filter_by(contract_id=c.id)): raise ValueError('Tarif- oder Abschlagsdatum außerhalb des Vertrags')
+     c.provider=f['provider'].strip();c.reference=f.get('reference');c.customer=f.get('customer');c.start=start;c.end=end
+     if not c.provider: raise ValueError('Anbieter fehlt')
      db.session.add(c)
+    elif a in ('tariff','advance'):
+     c=db.get_or_404(Contract,int(f['contract_id']))
+     if c.meter_id!=m.id: abort(400)
+     model=Tariff if a=='tariff' else Advance
+     t=db.get_or_404(model,int(f['id'])) if f.get('id') else model(contract_id=c.id)
+     if t.contract_id!=c.id: abort(400)
+     t.start=day(f['start'])
+     if not c.start or t.start<c.start or (c.end and t.start>c.end): raise ValueError('Datum außerhalb des Vertrags')
+     if a=='tariff':
+      for k in ('rate','base','vat','wastewater','capacity'): setattr(t,k,num(f[k]) if f.get(k) else None)
+      if t.vat is not None and t.vat>100: raise ValueError('MwSt. prüfen')
+     else: t.amount=num(f['amount'])
+     db.session.add(t)
     db.session.commit();flash('Gespeichert')
-   except Exception: db.session.rollback();flash('Speichern fehlgeschlagen')
+   except ValueError as e: db.session.rollback();flash(str(e))
+   except Exception: db.session.rollback();app.logger.exception('Vertragsverwaltung');flash('Speichern fehlgeschlagen (Datum oder doppelte Einträge prüfen)')
    return redirect('/manage')
-  return render_template('manage.html',meters=Meter.query.all(),contracts=Contract.query.order_by(Contract.start).all())
+  return render_template('manage.html',meters=Meter.query.all(),contracts=Contract.query.order_by(Contract.start).all(),tariffs=Tariff.query.order_by(Tariff.start).all(),advances=Advance.query.order_by(Advance.start).all(),today=date.today())
  @app.route('/reading/<int:id>/edit',methods=['GET','POST'])
  @auth
  def edit(id):
@@ -102,8 +123,10 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    for r,d in usage(rows):
     if r.day.year!=year or d is None:continue
     matches=[c for c in cs if c.start and c.start<=r.day and (not c.end or c.end>=r.day)]
-    if len(matches)!=1 or matches[0].rate is None:missing+=1;continue
-    c=matches[0];total+=d*c.rate*(1+(c.vat or 0)/100)
+    if len(matches)!=1:missing+=1;continue
+    c=matches[0];t=effective(Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all(),r.day)
+    if not t or t.rate is None:missing+=1;continue
+    total+=d*(t.rate+(t.wastewater or 0))
    costs.append(dict(name=m.name,total=total,missing=missing))
   return render_template('balance.html',year=year,series=series,costs=costs)
  return begin_login

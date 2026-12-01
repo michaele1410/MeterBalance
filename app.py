@@ -105,8 +105,6 @@ def reading():
   assert not nxt or nxt.reset or (nxt.number==number and nxt.value>=v)
   db.session.add(Reading(meter_id=m.id,day=d,value=v,number=number,note=f.get('note'),source='manuell',reset=reset))
   if not nxt: m.number=number
-  if f.get('provider'):
-   db.session.add(Contract(meter_id=m.id,provider=f['provider'],reference=f.get('reference'),customer=f.get('customer'),start=day(f.get('start') or f['day']),end=day(f['end']) if f.get('end') else None,rate=num(f['rate']) if f.get('rate') else None,base=num(f['base']) if f.get('base') else None,vat=num(f['vat']) if f.get('vat') else None,advance=num(f['advance']) if f.get('advance') else None))
   db.session.commit();flash('Ablesung gespeichert')
  except Exception: db.session.rollback();flash('Nicht gespeichert: Datum, Zahl, Zählerwechsel oder doppelte Ablesung prüfen.')
  return redirect('/')
@@ -154,6 +152,7 @@ def api():
 @app.cli.command('init-db')
 def init_db():
  db.create_all()
+ app.extensions["migrate_tariffs"]()
  if not User.query.first():
   p=os.environ['ADMIN_PASSWORD'];assert len(p)>=12;db.session.add(User(name=os.getenv('ADMIN_USER','admin'),password=generate_password_hash(p)));db.session.commit()
 
