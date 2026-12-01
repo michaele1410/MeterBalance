@@ -13,3 +13,6 @@ MQTT entfällt auf Wunsch. Lokale Arbeitspreisdiagramme ergänzt. Offen: vollst�
 
 ## dev9
 Tarifeingabe in Cent oder Euro, Energiebezugsmenge auswählbar, Grundpreis monatlich oder jährlich. Bestehende Tarife unverändert; Speicherung weiterhin in Euro je Zählereinheit und Euro pro Monat (2 Dezimalstellen). Excel-Import: kurze OLD-Zeilen abgesichert. Keine Live-Tests.
+
+## dev10
+Saisonale Jahresprognose mit vollständigem Vorjahresprofil, sonst linearer Verbrauch; zukünftige hinterlegte Tarife tagesgenau. Keine Prognose bei Lücken seit Jahresbeginn oder fehlenden zukünftigen Tarifen. Gartenwasseranteil geschätzt. Keine Live-Tests.

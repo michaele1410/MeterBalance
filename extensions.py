@@ -94,9 +94,9 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
      if a=='tariff':
       for k in ('rate','base','vat','wastewater','capacity'): setattr(t,k,None)
       for k in ('vat','capacity'): setattr(t,k,num(f[k]) if f.get(k) else None)
-      from price_units import rate, monthly
-      if f.get('rate'): t.rate=rate(f['rate'],f.get('rate_currency','EUR'),f.get('rate_unit',m.unit),m.unit)
-      if f.get('base'): t.base=monthly(f['base'],f.get('base_period','month'))
+      from price_units import rate, tariff_prices
+      prices,t.input_prices=tariff_prices(f,m.unit)
+      t.rate=prices['rate'];t.base=prices['base']
       if f.get('wastewater'): t.wastewater=rate(f['wastewater'],f.get('wastewater_currency','EUR'),m.unit,m.unit)
       if t.vat is not None and t.vat>100: raise ValueError('MwSt. prüfen')
      else: t.amount=num(f['amount'])
@@ -142,7 +142,7 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
      vs=[r.value for r in rows if r.day.year==year and r.day.month==i+1];vals[i]=sum(vs)/len(vs) if vs else None
    series.append(dict(name=m.name,unit=m.unit,values=[float(v) if v is not None else None for v in vals]))
    if k not in ('import','export','water','heat'):continue
-   cs=Contract.query.filter_by(meter_id=m.id).all();ts=Tariff.query.all();adv=Advance.query.all();total=Decimal(0);paid=Decimal(0);missing=0;days=0;advance_missing=0
+   cs=Contract.query.filter_by(meter_id=m.id).all();ts=Tariff.query.all();adv=Advance.query.all();total=Decimal(0);paid=Decimal(0);missing=0;days=0;advance_missing=0;actual_costs={}
    for d,v in data[m.id].items():
     if d.year!=year:continue
     days+=1;c,t=tariff_at(cs,ts,d)
@@ -153,13 +153,24 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
      if any(x is None for x in gardens) or sum(gardens)>v:missing+=1;continue
      amount+=(v-sum(gardens))*t.wastewater
     n=Decimal(calendar.monthrange(d.year,d.month)[1]);amount+=((t.base or 0)+(t.capacity or 0))/n
-    total+=amount
+    total+=amount;actual_costs[d]=amount
     aa=[a for a in adv if a.contract_id==c.id and a.start<=d]
     if aa:paid+=max(aa,key=lambda a:a.start).amount/n
     else:advance_missing+=1
-   from forecasting import annual_projection
-   projection=annual_projection(year, days, total, missing, date.today())
-   costs.append(dict(projection=projection,name=m.name,total=total if days and not missing else None,missing=missing,days=days,paid=paid if days and not advance_missing and not missing else None,income=k=='export'))
+   from forecasting import tariff_projection
+   def future_price(d,v):
+    c,t=tariff_at(cs,ts,d)
+    if not t or t.rate is None or (k=='water' and t.wastewater is None):return None
+    amount=v*t.rate
+    if k=='water':
+     # Forecast garden share separately using observed, matched days.
+     garden_total=sum(sum(data[g.id].get(x,0) for g in meters if roles[g.id]=='garden') for x in actual_costs)
+     water_total=sum(data[m.id][x] for x in actual_costs)
+     share=garden_total/water_total if water_total else Decimal(0)
+     amount+=v*(1-share)*t.wastewater
+    return amount+((t.base or 0)+(t.capacity or 0))/Decimal(calendar.monthrange(d.year,d.month)[1])
+   projection,method=tariff_projection(year,date.today(),data[m.id],actual_costs,future_price) if not missing else (None,None)
+   costs.append(dict(projection=projection,method=method,name=m.name,total=total if days and not missing else None,missing=missing,days=days,paid=paid if days and not advance_missing and not missing else None,income=k=='export'))
   energy=[]
   for month in range(1,13):
    required=('import','export','pv','bkw','charge','discharge'); groups={k:[data[m.id] for m in meters if roles[m.id]==k and m.unit=='kWh'] for k in required}

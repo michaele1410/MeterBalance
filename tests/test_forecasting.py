@@ -8,3 +8,20 @@ class ForecastTest(unittest.TestCase):
  def test_missing(self):
   for year,days,missing in [(2024,29,0),(2024,30,1),(2023,30,0)]:
    self.assertIsNone(annual_projection(year,days,Decimal(30),missing,date(2024,3,1)))
+
+class TariffForecastTest(unittest.TestCase):
+ def test_future_rate(self):
+  from forecasting import tariff_projection
+  from datetime import timedelta
+  usage={date(2026,1,1)+timedelta(days=i):Decimal(1) for i in range(31)}
+  result,method=tariff_projection(2026,date(2026,2,1),usage,usage,lambda d,v:v*2)
+  self.assertEqual(result,Decimal(699))
+  self.assertEqual(method,'Linearer Verbrauch')
+  self.assertEqual(tariff_projection(2026,date(2026,2,1),usage,usage,lambda d,v:None),(None,None))
+ def test_seasonal(self):
+  from forecasting import tariff_projection
+  from datetime import timedelta
+  usage={date(2025,1,1)+timedelta(days=i):Decimal(2 if i<31 else 1) for i in range(365)}
+  actual={date(2026,1,1)+timedelta(days=i):Decimal(2) for i in range(31)}
+  usage.update(actual)
+  self.assertEqual(tariff_projection(2026,date(2026,2,1),usage,actual,lambda d,v:v),(Decimal(396),'Saisonal (Vorjahr)'))
