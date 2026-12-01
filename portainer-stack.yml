@@ -1,7 +1,8 @@
 services:
   meterbalance-db:
     image: postgres:15
-    restart: unless-stopped
+    container_name: meterbalance-db
+    restart: always
     environment:
       POSTGRES_USER: meterbalance
       POSTGRES_PASSWORD: ${DB_PASSWORD}
@@ -14,9 +15,10 @@ services:
       timeout: 3s
       retries: 10
   meterbalance-web:
-    image: ghcr.io/michaele1410/meterbalance:v0.1.0
-    restart: unless-stopped
-    ports: ['2123:5000']
+    container_name: meterbalance-web
+    image: ghcr.io/michaele1410/meterbalance:v0.2.0-alpha.1
+    restart: always
+    ports: ['2128:5000']
     environment:
       DB_HOST: meterbalance-db
       DB_USER: meterbalance

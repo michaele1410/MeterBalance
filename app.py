@@ -37,6 +37,43 @@ def usage(rows):
   if prev and not r.reset and r.number==prev.number and r.value>=prev.value: delta=r.value-prev.value
   out.append((r,delta)); prev=r
  return out
+@app.template_filter('de')
+def german(value, places=3):
+ if value is None: return '–'
+ return f'{value:,.{places}f}'.translate(str.maketrans(',.','.,'))
+@app.template_filter('datum')
+def german_date(value): return value.strftime('%d.%m.%Y') if value else '–'
+@app.get('/batch')
+@auth
+def batch():
+ return render_template('batch.html', meters=Meter.query.filter_by(archived=False).all(), today=date.today().isoformat(), history=history)
+@app.post('/batch')
+@auth
+def batch_save():
+ try:
+  d=day(request.form['day'])
+  if d>date.today(): raise ValueError('Datum liegt in der Zukunft')
+  count=0
+  for m in Meter.query.filter_by(archived=False).with_for_update().all():
+   raw=request.form.get(f'value_{m.id}','').strip()
+   if not raw: continue
+   v=num(raw); number=request.form.get(f'number_{m.id}','').strip(); reset=f'reset_{m.id}' in request.form
+   if not number: raise ValueError(f'{m.name}: Zählernummer fehlt')
+   rows=history(m)
+   if any(r.day==d for r in rows): raise ValueError(f'{m.name}: Datum bereits vorhanden')
+   prev=next((r for r in reversed(rows) if r.day<d),None); nxt=next((r for r in rows if r.day>d),None)
+   if prev and not reset and (prev.number!=number or prev.value>v): raise ValueError(f'{m.name}: Zählerwechsel oder Stand prüfen')
+   if nxt and not nxt.reset and (nxt.number!=number or nxt.value<v): raise ValueError(f'{m.name}: Folgeablesung prüfen')
+   db.session.add(Reading(meter_id=m.id,day=d,value=v,number=number,reset=reset,source='manuell',note=request.form.get(f'note_{m.id}')))
+   if not nxt: m.number=number
+   count+=1
+  if not count: raise ValueError('Keine Werte eingegeben')
+  db.session.commit(); flash(f'{count} Ablesungen gespeichert'); return redirect('/')
+ except (ValueError, InvalidOperation, AssertionError) as e:
+  db.session.rollback(); flash(str(e) or 'Ungültiger Zählerstand')
+ except Exception:
+  db.session.rollback(); app.logger.exception('Sammelablesung'); flash('Speichern fehlgeschlagen; keine Werte übernommen')
+ return redirect('/batch')
 @app.route('/login',methods=['GET','POST'])
 def login():
  if request.method=='POST':
