@@ -19,3 +19,13 @@ def tariff_at(contracts,tariffs,d):
  if len(cs)!=1:return None,None
  c=cs[0]; ts=[t for t in tariffs if t.contract_id==c.id and t.start<=d]
  return c,max(ts,key=lambda t:t.start) if ts else None
+
+def electricity_balance(v, compatible=False, solar_only=False):
+ """AC balance; ratios are net interval estimates, not direct PV flow measurements."""
+ gen=v['pv']+v['bkw']; load=gen+v['import']-v['export']-v['charge']+v['discharge']
+ result=dict(generation=gen,load=load if compatible and load>=0 else None,charge=v['charge'],discharge=v['discharge'],grid_import=v['import'],grid_export=v['export'],self_use=None,autonomy=None)
+ if compatible and solar_only and load>=0 and 0<=v['export']<=gen:
+  # Net generation retained on site includes storage losses and changes in SOC.
+  if gen>0: result['self_use']=100*(gen-v['export'])/gen
+  if load>0 and v['import']<=load: result['autonomy']=100*(load-v['import'])/load
+ return result

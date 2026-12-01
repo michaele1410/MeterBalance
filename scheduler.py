@@ -16,10 +16,9 @@ def main():
     with app.app_context(), db.engine.connect() as lock:
      if lock.execute(text('SELECT pg_try_advisory_lock(721208)')).scalar():
       try:
+       try: app.extensions['scheduled_reminder'](now)
+       except Exception: db.session.rollback();app.logger.exception('Erinnerung fehlgeschlagen')
        results=app.extensions['ha_sync'](); print(results,flush=True);last=now.date()
-       if os.getenv('MQTT_HOST'):
-        try: app.extensions['mqtt_publish']()
-        except Exception: app.logger.exception('MQTT fehlgeschlagen')
       finally: lock.execute(text('SELECT pg_advisory_unlock(721208)'))
    except Exception: app.logger.exception('Geplante Ablesung fehlgeschlagen')
   time.sleep(60)

@@ -1,4 +1,12 @@
-# Entwicklungsstand dev2
-Neu: MQTT Discovery für Zählerstände (manuell und nach Scheduler-Lauf), SMTP-Test und CLI-Erinnerung, Zähleranhänge bis 5 MB, explizite Aktualisierung heutiger HA-Ablesungen (keine manuellen Werte überschreiben), Zählerwechsel mit Ausbau- und Einbaustand am selben Tag (nur nach letzter Ablesung).
-MQTT_HOST, MQTT_PORT, MQTT_USER, MQTT_PASSWORD, MQTT_TLS (true für TLS) und SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM, SMTP_TO optional im Stack setzen. SMTP verwendet STARTTLS. Erinnerung per `flask --app app reminder` extern planen. Anhänge liegen in PostgreSQL. Vor Update pg_dump erstellen. Keine automatische Wiederherstellung.
-Offen: MQTT-Kostenwerte und Verfügbarkeitsstatus, vollständige Speicherkennzahlen, Kostenprognosen, Chart.js, vollständiger historischer Import, Backup/Restore-Oberfläche, integrierte Erinnerungsplanung, vertragsbezogene Anhänge, Sammelspeichern der HA-Konfiguration. Kein produktiv getestetes Beta-Release.
+# dev3
+Auf Basis des hochgeladenen dev2. Neu: Gunicorn gthread, HTTP-Healthcheck mit DB-Prüfung, Scheduler wartet auf Web-Healthcheck, gemeinsames Speichern der HA-Zuordnungen, Vertragsanhänge (neue Tabelle, max. 5 MB). Einzelablesung aus HA-Konfigurationsseite vorerst entfernt; Sammelablesung bleibt. Vor Update pg_dump erstellen.
+Offen: MQTT-Kosten/Verfügbarkeit, Speicherkennzahlen, Kostenprognosen, Chart.js, vollständiger historischer Import, Backup/Restore-Oberfläche, integrierte Erinnerungsplanung. Keine Live-Tests mit PostgreSQL, HA, MQTT oder ARM64.
+
+## dev4
+Lineare Jahreshochrechnung und monatliche SMTP-Erinnerung ergänzt. Offen bleiben saisonale/tarifbasierte Prognosen, MQTT-Erweiterung, Speicherkennzahlen, Chart.js, vollständiger Excel-Import und Backup/Restore. Keine Live-Tests.
+
+## dev5
+AC-Bilanz mit expliziter Freigabe, bedingte Nettoquoten, Netzbezug/Einspeisung in Bilanz, historische Tarifwertetabelle. Offen: Chart.js/Tarifdiagramme, MQTT-Kosten/Verfügbarkeit, vollständiger Excel-Import, Backup/Restore, differenzierte Prognosen. Keine Live-Tests.
+
+## dev6
+MQTT entfällt auf Wunsch. Lokale Arbeitspreisdiagramme ergänzt. Offen: vollständiger Excel-Import, Backup/Restore, differenzierte Prognosen, weitere Diagramme. Keine Live-Tests.

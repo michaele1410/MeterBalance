@@ -64,6 +64,13 @@ def register(app,db,Meter,Reading,auth,history):
     if request.form.get('action') in ('sync','single','update'):
      results=sync(int(request.form['meter_id']) if request.form['action']=='single' else None, update=request.form['action']=='update')
      flash(' · '.join(f'{name}: {result}' for name,result in results) or 'Keine Zähler ausgewählt')
+    elif request.form.get('action')=='save_all':
+     for m in Meter.query.filter_by(archived=False).with_for_update().all():
+      suffix=str(m.id); r=request.form['role_'+suffix]; places=int(request.form['places_'+suffix])
+      if r not in ROLES or not 0<=places<=6: raise ValueError('Ungültige Zuordnung')
+      c=config(m) or Config(meter_id=m.id);c.role=r;c.places=places;c.automatic='automatic_'+suffix in request.form
+      m.entity=request.form['entity_'+suffix].strip();db.session.add(c)
+     db.session.commit();flash('Alle Zuordnungen gespeichert')
     elif request.form.get('action')=='load':entities=states()
     else:
      m=db.session.get(Meter,int(request.form['meter_id']));c=config(m) or Config(meter_id=m.id);c.role=request.form['role'];assert c.role in ROLES;c.automatic='automatic' in request.form;c.places=int(request.form['places']);assert 0<=c.places<=6;m.entity=request.form['entity'].strip();db.session.add(c);db.session.commit();flash('Gespeichert')
