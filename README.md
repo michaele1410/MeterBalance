@@ -15,8 +15,8 @@ GET /api/v1/meters mit Authorization: Bearer <API_TOKEN> liefert aktuelle Ständ
 ## Offene Funktionen
 BottleBalance-Design/Login, 2FA, Rollen, Audit, Sammelablesung, Korrekturen, vollständiger historischer Import, Vertragsvorbelegung, exakte Wechselbilanz, Tarifkosten, Diagramme, Temperatur, MQTT, HA-Import, Erinnerungen, Fotos, PDF/XLSX-Export, Migrationen, Backup-Oberfläche, automatisierte Tests. CSV-Export vorhanden. Datenbank per pg_dump sichern. Docker-Laufzeit nicht getestet.
 
-## v0.2.0-alpha.4
-Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.2.0-alpha.4 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
+## v0.2.0-alpha.5
+Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.2.0-alpha.5 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
 
 ## alpha.2
 Grafische Auswertung je Zähler, Monats-/Quartals-/Jahresvergleich, Zählerstandsverlauf, PNG-Export. Lokales Canvas-JavaScript ohne CDN. Differenzen nach Abschlussdatum, keine interpolierten Kalenderwerte. Kein Schemawechsel. Vor Update PostgreSQL sichern. Docker-Laufzeittest noch offen. Kosten-, Temperatur-, MQTT- und historische Import-Erweiterungen sind noch nicht enthalten.
@@ -26,3 +26,6 @@ Neue Tabellen werden beim Start mit create_all ergänzt; keine bestehende Tabell
 
 ### Alpha.4
 Separate Vertragsstammdaten, Bruttotarife und Abschlagshistorie. Bestehende Nettotarife werden beim Start einmalig in neue Tabellen übernommen (fehlende MwSt. wird wie bisher als 0 behandelt). Alte Spalten bleiben erhalten. Kostenansicht verwendet den Bruttotarif am Ablesetag; Grund-/Leistungspreise und Abschläge sind noch nicht in der Kostenrechnung enthalten. Keine exakte zeitanteilige Abrechnung. Vor Update Datenbank sichern und SECRET_KEY beibehalten.
+
+### Alpha.5 (Teilstand)
+HA_URL und HA_TOKEN als Container-Umgebungsvariablen setzen. Unter Home Assistant Entitäten laden, Zählerrollen und automatische Ablesung konfigurieren. Extern täglich `docker exec meterbalance-web flask --app app ha-sync` ausführen. Neue Konfigurationstabelle wird durch init-db erstellt. Vor Update PostgreSQL sichern. Die Tagesverteilung zwischen Ablesungen ist eine Schätzung. Keine vollständige Beta: MQTT, interner Scheduler, Backup-UI, vollständiger Import, Zählerwechsel-Assistent, Chart.js und weitere geplante Funktionen fehlen. Nachkommastellen werden gespeichert, noch nicht überall angewendet.
