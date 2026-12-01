@@ -112,21 +112,46 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
     db.session.commit();return redirect(f'/history/{m.id}')
    except Exception:db.session.rollback();flash('Änderung nicht möglich: Folgeablesungen oder Zählerwechsel prüfen')
   return render_template('edit.html',r=r,m=m)
+ from integration import register as register_integration
+ kind=register_integration(app,db,Meter,Reading,auth,history)
  @app.get('/balance')
  @auth
  def balance():
-  from analytics import summarize
-  year=request.args.get('year',date.today().year,type=int); series=[];costs=[]
-  for m in Meter.query.all():
-   rows=history(m); vals=summarize(rows,year); series.append(dict(name=m.name,unit=m.unit,values=vals))
-   cs=Contract.query.filter_by(meter_id=m.id).all(); total=Decimal(0); missing=0
-   for r,d in usage(rows):
-    if r.day.year!=year or d is None:continue
-    matches=[c for c in cs if c.start and c.start<=r.day and (not c.end or c.end>=r.day)]
-    if len(matches)!=1:missing+=1;continue
-    c=matches[0];t=effective(Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all(),r.day)
-    if not t or t.rate is None:missing+=1;continue
-    total+=d*(t.rate+(t.wastewater or 0))
-   costs.append(dict(name=m.name,total=total,missing=missing))
-  return render_template('balance.html',year=year,series=series,costs=costs)
+  from energy import monthly,daily,tariff_at
+  from datetime import timedelta
+  import calendar
+  year=request.args.get('year',date.today().year,type=int)
+  if not 1900<=year<=2100:year=date.today().year
+  series=[];costs=[]; meters=Meter.query.all(); data={m.id:dict(daily(history(m))) for m in meters}; roles={m.id:kind(m) for m in meters}
+  for m in meters:
+   k=roles[m.id]; rows=history(m); vals=monthly(rows,year) if k!='temperature' else [None]*12
+   if k=='temperature':
+    for i in range(12):
+     vs=[r.value for r in rows if r.day.year==year and r.day.month==i+1];vals[i]=sum(vs)/len(vs) if vs else None
+   series.append(dict(name=m.name,unit=m.unit,values=[float(v) if v is not None else None for v in vals]))
+   if k not in ('import','export','water','heat'):continue
+   cs=Contract.query.filter_by(meter_id=m.id).all();ts=Tariff.query.all();adv=Advance.query.all();total=Decimal(0);paid=Decimal(0);missing=0;days=0;advance_missing=0
+   for d,v in data[m.id].items():
+    if d.year!=year:continue
+    days+=1;c,t=tariff_at(cs,ts,d)
+    if not t or t.rate is None or (k=='water' and t.wastewater is None):missing+=1;continue
+    amount=v*t.rate
+    if k=='water':
+     gardens=[data[g.id].get(d) for g in meters if roles[g.id]=='garden']
+     if any(x is None for x in gardens) or sum(gardens)>v:missing+=1;continue
+     amount+=(v-sum(gardens))*t.wastewater
+    n=Decimal(calendar.monthrange(d.year,d.month)[1]);amount+=((t.base or 0)+(t.capacity or 0))/n
+    total+=amount
+    aa=[a for a in adv if a.contract_id==c.id and a.start<=d]
+    if aa:paid+=max(aa,key=lambda a:a.start).amount/n
+    else:advance_missing+=1
+   costs.append(dict(name=m.name,total=total if days and not missing else None,missing=missing,days=days,paid=paid if days and not advance_missing and not missing else None,income=k=='export'))
+  energy=[]
+  for month in range(1,13):
+   required=('import','export','pv','bkw','charge','discharge'); groups={k:[data[m.id] for m in meters if roles[m.id]==k and m.unit=='kWh'] for k in required}
+   if not all(groups.values()):continue
+   common=set.intersection(*(set(x) for g in groups.values() for x in g));ds=[d for d in common if d.year==year and d.month==month]
+   if not ds:continue
+   v={k:sum(x[d] for x in g for d in ds) for k,g in groups.items()};gen=v['pv']+v['bkw'];load=gen+v['import']-v['export']-v['charge']+v['discharge'];energy.append(dict(month=month,days=len(ds),generation=gen,load=load if load>=0 else None,charge=v['charge'],discharge=v['discharge']))
+  return render_template('balance.html',year=year,series=series,costs=costs,energy=energy)
  return begin_login
