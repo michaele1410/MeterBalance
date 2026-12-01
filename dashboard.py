@@ -21,12 +21,25 @@ def profile(rows, year, period='month', temperature=False, today=None):
     return dict(values=values,total=total,days=len(covered),expected=expected,temperature=temperature)
 
 
-def monthly_money(measured, costs, advances, year):
+def monthly_money(measured, costs, advances, year, start=None, end=None):
     """Only report months whose measured days all have a price/advance."""
     result=[]
-    for month in range(1,13):
-        days=[d for d in measured if d.year==year and d.month==month]
+    from ranges import buckets
+    start=start or date(year,1,1); end=end or date(year,12,31)
+    keys,_=buckets(start,end,'month')
+    for y,month in keys:
+        days=[d for d in measured if d.year==y and d.month==month and start<=d<=end and d<date.today()]
         def total(values):
             return float(sum(values[d] for d in days)) if days and all(d in values for d in days) else None
-        result.append(dict(cost=total(costs),advance=total(advances),days=len(days)))
+        result.append(dict(label=f'{month:02d}/{y}',cost=total(costs),advance=total(advances),days=len(days)))
+    return result
+
+
+def energy_overview(months):
+    """Aggregate identical covered intervals; never replace unknown load with zero."""
+    if not months:
+        return None
+    keys=('generation','load','grid_import','grid_export','charge','discharge')
+    result={k:sum(m[k] for m in months) if all(m.get(k) is not None for m in months) else None for k in keys}
+    result['days']=sum(m['days'] for m in months)
     return result

@@ -10,6 +10,12 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
  from tariffs import register_tariffs, effective
  Tariff,Advance,migrate=register_tariffs(db,Contract)
  app.extensions["migrate_tariffs"]=migrate
+ class WastewaterTariff(db.Model):
+  id=db.Column(db.Integer,primary_key=True)
+  meter_id=db.Column(db.Integer,db.ForeignKey('meter.id'),nullable=False)
+  start=db.Column(db.Date,nullable=False)
+  rate=db.Column(db.Numeric(18,8),nullable=False)
+  __table_args__=(db.UniqueConstraint('meter_id','start'),)
  class Security(db.Model):
   id=db.Column(db.Integer,primary_key=True); secret=db.Column(db.Text); codes=db.Column(db.Text); last=db.Column(db.BigInteger,default=-1); failures=db.Column(db.Integer,default=0); blocked=db.Column(db.BigInteger,default=0)
  cipher=Fernet(base64.urlsafe_b64encode(hashlib.sha256(app.config['SECRET_KEY'].encode()).digest()))
@@ -66,6 +72,12 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    try:
     m=db.get_or_404(Meter,int(f['meter_id']));a=f['action']
     if a=='meter': m.name=f['name'];m.unit=f['unit'];m.entity=f.get('entity');m.archived='archived' in f
+    elif a=='wastewater':
+     if kind(m)!='water': raise ValueError('Nur Hauptwasserzähler')
+     start=day(f['start']); rate=num(f['rate'])
+     if rate<0: raise ValueError('Gebühr darf nicht negativ sein')
+     t=WastewaterTariff.query.filter_by(meter_id=m.id,start=start).first() or WastewaterTariff(meter_id=m.id,start=start)
+     t.rate=rate;db.session.add(t)
     elif a=='replace':
      d=day(f['day']); old=num(f['old_value']); new=num(f['new_value']); number=f['new_number'].strip(); rows=history(m)
      if not rows or d>date.today() or d<=rows[-1].day or old<rows[-1].value or not number or number==rows[-1].number: raise ValueError('Wechseldatum, Ausbauwert oder neue Nummer prüfen')
@@ -105,7 +117,7 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    except ValueError as e: db.session.rollback();flash(str(e))
    except Exception: db.session.rollback();app.logger.exception('Vertragsverwaltung');flash('Speichern fehlgeschlagen (Datum oder doppelte Einträge prüfen)')
    return redirect('/manage')
-  return render_template('manage.html',meters=Meter.query.all(),contracts=Contract.query.order_by(Contract.start).all(),tariffs=Tariff.query.order_by(Tariff.start).all(),advances=Advance.query.order_by(Advance.start).all(),today=date.today())
+  return render_template('manage.html',meters=Meter.query.all(),contracts=Contract.query.order_by(Contract.start).all(),tariffs=Tariff.query.order_by(Tariff.start).all(),advances=Advance.query.order_by(Advance.start).all(),today=date.today(),wastewater_tariffs=WastewaterTariff.query.order_by(WastewaterTariff.start).all(),kind=kind)
  @app.route('/reading/<int:id>/edit',methods=['GET','POST'])
  @auth
  def edit(id):
@@ -114,11 +126,11 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    try:
     if request.form.get('action')=='delete': db.session.delete(r)
     else:
-     f=request.form;r.day=day(f['day']);r.value=num(f['value']);r.number=f['number'].strip();r.note=f.get('note');r.reset='reset' in f
+     f=request.form;r.day=day(f['day']);r.value=num(f['value'],kind(m)=='temperature');r.number=f['number'].strip();r.note=f.get('note');r.reset='reset' in f
      if not r.number or r.day>date.today(): raise ValueError()
     db.session.flush(); rows=history(m)
     for a,b in zip(rows,rows[1:]):
-     if not b.reset and (a.number!=b.number or a.value>b.value): raise ValueError()
+     if kind(m)!='temperature' and not b.reset and (a.number!=b.number or a.value>b.value): raise ValueError()
     if rows:m.number=rows[-1].number
     db.session.commit();return redirect(f'/history/{m.id}')
    except Exception:db.session.rollback();flash('Änderung nicht möglich: Folgeablesungen oder Zählerwechsel prüfen')
@@ -126,13 +138,16 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
  from integration import register as register_integration
  kind=register_integration(app,db,Meter,Reading,auth,history)
  app.extensions["meter_kind"]=kind
- def balance_data(year):
+ def balance_data(year,start=None,end=None):
   from energy import monthly,daily,tariff_at,electricity_balance
   import os
   from datetime import timedelta
   import calendar
   from price_units import daily_fixed
-  series=[];costs=[]; meters=Meter.query.all(); data={m.id:dict(daily(history(m))) for m in meters}; roles={m.id:kind(m) for m in meters}
+  start=start or date(year,1,1); end=end or date(year,12,31)
+  from ranges import buckets,range_profile
+  keys,key=buckets(start,end,'month'); labels=[f'{m:02d}/{y}' for y,m in keys]
+  series=[];costs=[]; meters=Meter.query.filter_by(archived=False).all(); data={m.id:dict(daily(history(m))) for m in meters}; roles={m.id:kind(m) for m in meters}
   for m in meters:
    k=roles[m.id]; rows=history(m); vals=monthly(rows,year) if k!='temperature' else [None]*12
    if k=='temperature':
@@ -141,15 +156,19 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    series.append(dict(name=m.name,unit=m.unit,values=[float(v) if v is not None else None for v in vals]))
    if k not in ('import','export','water','heat'):continue
    cs=Contract.query.filter_by(meter_id=m.id).all();ts=Tariff.query.all();adv=Advance.query.all();total=Decimal(0);paid=Decimal(0);missing=0;days=0;advance_missing=0;actual_costs={}; actual_advances={}; water_parts={}
+   sewer=WastewaterTariff.query.filter_by(meter_id=m.id).order_by(WastewaterTariff.start).all()
+   def sewer_rate(d,t):
+    row=effective(sewer,d)
+    return row.rate if row else (t.wastewater if t else None)
    for d,v in data[m.id].items():
-    if d.year!=year:continue
+    if not start<=d<=end or d>=date.today():continue
     days+=1;c,t=tariff_at(cs,ts,d)
-    if not t or t.rate is None or (k=='water' and t.wastewater is None):missing+=1;continue
+    if not t or t.rate is None or (k=='water' and sewer_rate(d,t) is None):missing+=1;continue
     amount=v*t.rate
     if k=='water':
      gardens=[data[g.id].get(d) for g in meters if roles[g.id]=='garden']
      if any(x is None for x in gardens) or sum(gardens)>v:missing+=1;continue
-     water_parts[d]=(v*t.rate+daily_fixed(t,d),(v-sum(gardens))*t.wastewater,sum(gardens)*t.wastewater)
+     water_parts[d]=(v*t.rate+daily_fixed(t,d),(v-sum(gardens))*sewer_rate(d,t),sum(gardens)*sewer_rate(d,t))
      amount+=water_parts[d][1]
     n=Decimal(calendar.monthrange(d.year,d.month)[1]);amount+=daily_fixed(t,d)
     total+=amount;actual_costs[d]=amount
@@ -160,27 +179,31 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    from forecasting import tariff_projection
    def future_price(d,v):
     c,t=tariff_at(cs,ts,d)
-    if not t or t.rate is None or (k=='water' and t.wastewater is None):return None
+    if not t or t.rate is None or (k=='water' and sewer_rate(d,t) is None):return None
     amount=v*t.rate
     if k=='water':
      # Forecast garden share separately using observed, matched days.
      garden_total=sum(sum(data[g.id].get(x,0) for g in meters if roles[g.id]=='garden') for x in actual_costs)
      water_total=sum(data[m.id][x] for x in actual_costs)
      share=garden_total/water_total if water_total else Decimal(0)
-     amount+=v*(1-share)*t.wastewater
+     amount+=v*(1-share)*sewer_rate(d,t)
     return amount+daily_fixed(t,d)
-   projection,method=tariff_projection(year,date.today(),data[m.id],actual_costs,future_price) if not missing else (None,None)
+   curve={}
+   projection,method=tariff_projection(year,date.today(),data[m.id],actual_costs,future_price,curve=curve) if not missing and start==date(year,1,1) and end==date(year,12,31) else (None,None)
    from dashboard import monthly_money
-   costs.append(dict(monthly=monthly_money(data[m.id],actual_costs,actual_advances,year),water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if days and not missing else None,missing=missing,days=days,paid=paid if days and not advance_missing and not missing else None,income=k=='export'))
+   expected=max(0,(min(end,date.today()-timedelta(days=1))-start).days+1)
+   costs.append(dict(expected=expected,monthly=monthly_money(data[m.id],actual_costs,actual_advances,year,start,end),curve=[float(curve[i]) if i in curve else None for i in range(1,13)] if projection is not None else None,water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if days and not missing else None,missing=missing,days=days,paid=paid if days and not advance_missing and not missing else None,income=k=='export'))
   energy=[]
-  for month in range(1,13):
-   required=('import','export','pv','bkw','charge','discharge'); groups={k:[data[m.id] for m in meters if roles[m.id]==k and m.unit=='kWh'] for k in required}
+  factor={'Wh':Decimal('.001'),'kWh':Decimal(1),'MWh':Decimal(1000)}
+  for y,month in keys:
+   required=('import','export','pv','bkw','charge','discharge'); groups={k:[{d:v*factor[m.unit] for d,v in data[m.id].items()} for m in meters if roles[m.id]==k and m.unit in factor] for k in required}
    if not all(groups.values()):continue
-   common=set.intersection(*(set(x) for g in groups.values() for x in g));ds=[d for d in common if d.year==year and d.month==month]
+   common=set.intersection(*(set(x) for g in groups.values() for x in g));ds=[d for d in common if d.year==y and d.month==month and start<=d<=end and d<date.today()]
    if not ds:continue
    v={k:sum(x[d] for x in g for d in ds) for k,g in groups.items()}
-   energy.append(dict(month=month,days=len(ds),**electricity_balance(v,os.getenv('ENERGY_AC_CONFIRMED')=='true',os.getenv('ENERGY_SOLAR_ONLY')=='true')))
-  return dict(year=year,series=series,costs=costs,energy=energy,tariff_history=[(m.name,c,t) for m in meters for c in Contract.query.filter_by(meter_id=m.id).all() for t in Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all()])
+   energy.append(dict(month=month,label=f'{month:02d}/{y}',days=len(ds),**electricity_balance(v,os.getenv('ENERGY_AC_CONFIRMED')=='true',os.getenv('ENERGY_SOLAR_ONLY')=='true')))
+  from dashboard import energy_overview
+  return dict(year=year,labels=labels,start=start,end=end,series=series,costs=costs,energy=energy,energy_overview=energy_overview(energy),tariff_history=[(m.name,c,t) for m in meters for c in Contract.query.filter_by(meter_id=m.id).all() for t in Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all()])
  app.extensions['balance_data']=balance_data
  @app.get('/balance')
  @auth

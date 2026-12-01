@@ -3,7 +3,6 @@ import base64, json, io
 from datetime import date
 from decimal import Decimal
 from sqlalchemy import select, text
-from flask import request, render_template, send_file, redirect, flash
 
 EXCLUDED={'user','security'}
 LIMIT=9*1024*1024
@@ -27,6 +26,7 @@ def decode(v,c):
  return v
 
 def register(app,db,auth):
+ from flask import request, render_template, send_file, redirect, flash
  def tables(): return [t for t in db.metadata.sorted_tables if t.name not in EXCLUDED]
  @app.get('/backup')
  @auth
@@ -47,6 +47,8 @@ def register(app,db,auth):
    raw=request.files['file'].read(LIMIT+1)
    if len(raw)>LIMIT: raise ValueError('Datei zu groß')
    doc=json.loads(raw); ts=tables()
+   doc['tables'].setdefault('wastewater_tariff',[])
+   doc['tables'].setdefault('garden_reminder_log',[])
    if doc['format']!='meterbalance-data-1' or set(doc['tables'])!={t.name for t in ts}: raise ValueError('Sicherungsformat passt nicht')
    rows={}
    for t in ts:

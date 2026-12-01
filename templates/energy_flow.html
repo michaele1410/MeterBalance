@@ -1,0 +1,13 @@
+{% set e=financial.energy_overview %}
+<article class="dash-card energy-flow">
+<div class="dash-category">ENERGIEBILANZ</div><h2>Dein Haus im Energieüberblick</h2><p class="dash-note">{{e.days}} gemeinsame Messtage · {{start|datum}} – {{end|datum}} · Energiemengen, keine Live-Leistung</p>
+<svg viewBox="0 0 360 270" role="img" aria-labelledby="flow-title flow-desc" class="flow-svg">
+<title id="flow-title">Energiebilanz des Hauses</title><desc id="flow-desc">Solarerzeugung, Netzbezug, Einspeisung, Speicherladung und Entladung am gemeinsamen Bilanzpunkt. Keine gemessenen direkten Energiepfade.</desc>
+<defs><marker id="flow-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="context-stroke"/></marker></defs>
+<g fill="none" stroke-width="2.5" marker-end="url(#flow-arrow)"><path d="M180 64 V106" stroke="#b77916"/><path d="M82 116 H137" stroke="#328ac6"/><path d="M137 139 H82" stroke="#258467"/><path d="M278 116 H223" stroke="#7854b2"/><path d="M223 139 H278" stroke="#7854b2"/>{% if e.load is not none %}<path d="M180 154 V207" stroke="currentColor"/>{% endif %}</g>
+<g class="flow-node"><rect x="113" y="5" width="134" height="59" rx="12"/><rect x="4" y="91" width="78" height="70" rx="12"/><rect x="137" y="106" width="86" height="48" rx="12"/><rect x="278" y="91" width="78" height="70" rx="12"/><rect x="113" y="207" width="134" height="59" rx="12"/></g>
+<g text-anchor="middle" fill="currentColor" font-size="11"><text x="180" y="23">PV + Balkon</text><text x="180" y="44" font-weight="bold">{{e.generation|de(1)}} kWh</text><text x="43" y="107">Stromnetz</text><text x="43" y="124">↓ {{e.grid_import|de(0)}}</text><text x="43" y="143">↑ {{e.grid_export|de(0)}}</text><text x="180" y="126">Bilanzpunkt</text><text x="180" y="141">AC-Modell</text><text x="317" y="107">Speicher</text><text x="317" y="124">− {{e.discharge|de(0)}}</text><text x="317" y="143">+ {{e.charge|de(0)}}</text><text x="180" y="225">Hausverbrauch</text><text x="180" y="246" font-weight="bold">{% if e.load is not none %}{{e.load|de(1)}} kWh{% else %}Nicht bestätigt{% endif %}</text></g>
+</svg>
+<div class="finance-metrics">{% for label,key in [('Netzbezug','grid_import'),('Einspeisung','grid_export'),('Speicher geladen','charge'),('Speicher entladen','discharge')] %}<div><small>{{label}}</small><strong>{{e[key]|de(1)}} kWh</strong></div>{% endfor %}</div>
+<p class="dash-note">Pfeile zeigen Bilanzrichtungen, keine direkt gemessenen Energiepfade. {% if e.load is none %}Hausverbrauch bleibt offen, solange kompatible AC-Messpunkte nicht bestätigt sind oder die Bilanz unplausibel ist.{% endif %}</p>
+</article>

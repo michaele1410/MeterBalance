@@ -9,7 +9,7 @@ def annual_projection(year, days, total, missing, today):
     return total * Decimal(length) / Decimal(days)
 
 
-def tariff_projection(year, today, usage, actual_costs, price):
+def tariff_projection(year, today, usage, actual_costs, price, curve=None):
     """Use complete prior-year months as a seasonal profile, scaled to observed usage.
 
     Without a complete profile use the observed daily mean. Never fill historical
@@ -37,6 +37,7 @@ def tariff_projection(year, today, usage, actual_costs, price):
     seasonal = len(profile)==12 and baseline>0
     scale = actual/baseline if seasonal else actual/Decimal(len(observed))
     total = sum(actual_costs.values())
+    months = {}
     d = cutoff
     while d < end:
         v = profile[d.month]*scale if seasonal else scale
@@ -44,5 +45,7 @@ def tariff_projection(year, today, usage, actual_costs, price):
         if amount is None:
             return None, None
         total += amount
+        months[d.month]=months.get(d.month,Decimal(0))+amount
         d += timedelta(days=1)
+    if curve is not None: curve.update(months)
     return total, 'Saisonal (Vorjahr)' if seasonal else 'Linearer Verbrauch'

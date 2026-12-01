@@ -26,3 +26,23 @@ class MoneyTests(unittest.TestCase):
   from dashboard import monthly_money
   a=date(2026,1,1)
   self.assertEqual(monthly_money({a:0},{a:0},{},2026)[0]['cost'],0)
+
+class EnergyOverviewTests(unittest.TestCase):
+ def test_missing_load(self):
+  from dashboard import energy_overview
+  a=dict(generation=10,load=None,grid_import=2,grid_export=3,charge=4,discharge=1,days=2)
+  b=dict(a,load=6,days=3)
+  e=energy_overview([a,b]);self.assertEqual(e['generation'],20);self.assertEqual(e['days'],5);self.assertIsNone(e['load'])
+ def test_empty_and_zero(self):
+  from dashboard import energy_overview
+  self.assertIsNone(energy_overview([]))
+  a=dict(generation=0,load=0,grid_import=0,grid_export=0,charge=0,discharge=0,days=1)
+  self.assertEqual(energy_overview([a])['load'],0)
+
+class CrossYearMoneyTests(unittest.TestCase):
+ def test_range(self):
+  from dashboard import monthly_money
+  a,b,c=date(2024,12,30),date(2025,1,1),date(2025,1,2)
+  values={a:1,b:2,c:3}
+  result=monthly_money(values,values,values,2025,a,b)
+  self.assertEqual([(x['label'],x['cost']) for x in result],[('12/2024',1),('01/2025',2)])

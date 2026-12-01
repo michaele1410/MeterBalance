@@ -1,7 +1,7 @@
 # Add this service under services in the existing stack if desired.
 services:
   meterbalance-scheduler:
-    image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-dev18
+    image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc1
     restart: always
     command: ["sh", "-c", "exec python scheduler.py"]
     environment:
@@ -13,6 +13,7 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       HA_URL: ${HA_URL}
       HA_TOKEN: ${HA_TOKEN}
+      GARDEN_REMINDER_DAYS: ${GARDEN_REMINDER_DAYS:-}
       REMINDER_DAY: ${REMINDER_DAY:-0}
       HA_SYNC_TIME: ${HA_SYNC_TIME:-00:05}
       SMTP_HOST: ${SMTP_HOST:-}
