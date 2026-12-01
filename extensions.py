@@ -66,6 +66,12 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    try:
     m=db.get_or_404(Meter,int(f['meter_id']));a=f['action']
     if a=='meter': m.name=f['name'];m.unit=f['unit'];m.entity=f.get('entity');m.archived='archived' in f
+    elif a=='replace':
+     d=day(f['day']); old=num(f['old_value']); new=num(f['new_value']); number=f['new_number'].strip(); rows=history(m)
+     if not rows or d>date.today() or d<=rows[-1].day or old<rows[-1].value or not number or number==rows[-1].number: raise ValueError('Wechseldatum, Ausbauwert oder neue Nummer prüfen')
+     db.session.add(Reading(meter_id=m.id,day=d,value=old,number=rows[-1].number,source='manuell',reset=False,note='Ausbau'))
+     db.session.flush()
+     db.session.add(Reading(meter_id=m.id,day=d,value=new,number=number,source='manuell',reset=True,note='Einbau'));m.number=number
     elif a=='contract':
      c=db.get_or_404(Contract,int(f['id'])) if f.get('id') else Contract(meter_id=m.id)
      if c.meter_id!=m.id: abort(400)

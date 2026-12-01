@@ -174,3 +174,22 @@ def analytics():
 
 from extensions import register
 begin_login=register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day)
+
+@app.get('/export.xlsx')
+@auth
+def export_xlsx():
+ from openpyxl import Workbook
+ from flask import send_file
+ wb=Workbook(); ws=wb.active;ws.title='Ablesungen'
+ ws.append(['Zähler','Datum','Nummer','Stand','Einheit','Verbrauch','Quelle','Notiz','Wechsel'])
+ for m in Meter.query.order_by(Meter.name):
+  for r,d in usage(history(m)):
+   ws.append([m.name,r.day,r.number,float(r.value),m.unit,float(d) if d is not None else None,r.source,r.note,bool(r.reset)])
+   for cell in ws[ws.max_row]:
+    if cell.data_type=='f':cell.data_type='s'
+ ws.freeze_panes='A2';ws.auto_filter.ref=ws.dimensions
+ out=io.BytesIO();wb.save(out);out.seek(0)
+ return send_file(out,as_attachment=True,download_name='MeterBalance-Ablesungen.xlsx')
+
+from extras import register as register_extras
+register_extras(app,db,Meter,Reading,Contract,auth,history)

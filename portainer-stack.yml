@@ -16,7 +16,7 @@ services:
       retries: 10
   meterbalance-web:
     container_name: meterbalance-web
-    image: ghcr.io/michaele1410/meterbalance:v0.2.0-alpha7
+    image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-dev2
     restart: always
     ports: ['2128:5000']
     environment:
@@ -30,6 +30,17 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       HA_URL: ${HA_URL:-}
       HA_TOKEN: ${HA_TOKEN:-}
+      MQTT_HOST: ${MQTT_HOST:-}
+      MQTT_PORT: ${MQTT_PORT:-1883}
+      MQTT_USER: ${MQTT_USER:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      MQTT_TLS: ${MQTT_TLS:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TO: ${SMTP_TO:-}
       TZ: Europe/Berlin
     depends_on:
       meterbalance-db:

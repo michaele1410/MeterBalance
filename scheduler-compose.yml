@@ -1,0 +1,31 @@
+# Add this service under services in the existing stack if desired.
+services:
+  meterbalance-scheduler:
+    image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-dev2
+    restart: always
+    command: ["sh", "-c", "flask --app app init-db && exec python scheduler.py"]
+    environment:
+      DB_HOST: meterbalance-db
+      DB_USER: meterbalance
+      DB_NAME: meterbalance
+      DB_PASS: ${DB_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      HA_URL: ${HA_URL}
+      HA_TOKEN: ${HA_TOKEN}
+      HA_SYNC_TIME: ${HA_SYNC_TIME:-00:05}
+      MQTT_HOST: ${MQTT_HOST:-}
+      MQTT_PORT: ${MQTT_PORT:-1883}
+      MQTT_USER: ${MQTT_USER:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
+      MQTT_TLS: ${MQTT_TLS:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TO: ${SMTP_TO:-}
+      TZ: Europe/Berlin
+    depends_on:
+      meterbalance-db:
+        condition: service_healthy

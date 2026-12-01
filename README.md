@@ -15,8 +15,8 @@ GET /api/v1/meters mit Authorization: Bearer <API_TOKEN> liefert aktuelle Ständ
 ## Offene Funktionen
 BottleBalance-Design/Login, 2FA, Rollen, Audit, Sammelablesung, Korrekturen, vollständiger historischer Import, Vertragsvorbelegung, exakte Wechselbilanz, Tarifkosten, Diagramme, Temperatur, MQTT, HA-Import, Erinnerungen, Fotos, PDF/XLSX-Export, Migrationen, Backup-Oberfläche, automatisierte Tests. CSV-Export vorhanden. Datenbank per pg_dump sichern. Docker-Laufzeit nicht getestet.
 
-## v0.2.0-alpha7
-Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.2.0-alpha7 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
+## v0.3.0-beta.1-dev2
+Zwischenversion: kompakte Karten, deutsche Zahlen und Datumsformate, Sammelablesung. Keine Schemaänderungen. Vor Update PostgreSQL sichern. Stack-Port 2128, bestehendes Volume behalten. GitHub Actions manuell mit v0.3.0-beta.1-dev2 starten und nach erfolgreichem Build Image-Tag in Portainer ändern. Noch keine Übernahme des BottleBalance-Logins, kein MQTT, kein historischer Import. Keine Laufzeitfreigabe ohne Test.
 
 ## alpha.2
 Grafische Auswertung je Zähler, Monats-/Quartals-/Jahresvergleich, Zählerstandsverlauf, PNG-Export. Lokales Canvas-JavaScript ohne CDN. Differenzen nach Abschlussdatum, keine interpolierten Kalenderwerte. Kein Schemawechsel. Vor Update PostgreSQL sichern. Docker-Laufzeittest noch offen. Kosten-, Temperatur-, MQTT- und historische Import-Erweiterungen sind noch nicht enthalten.
@@ -29,3 +29,6 @@ Separate Vertragsstammdaten, Bruttotarife und Abschlagshistorie. Bestehende Nett
 
 ### Alpha.5 (Teilstand)
 HA_URL und HA_TOKEN als Container-Umgebungsvariablen setzen. Unter Home Assistant Entitäten laden, Zählerrollen und automatische Ablesung konfigurieren. Extern täglich `docker exec meterbalance-web flask --app app ha-sync` ausführen. Neue Konfigurationstabelle wird durch init-db erstellt. Vor Update PostgreSQL sichern. Die Tagesverteilung zwischen Ablesungen ist eine Schätzung. Keine vollständige Beta: MQTT, interner Scheduler, Backup-UI, vollständiger Import, Zählerwechsel-Assistent, Chart.js und weitere geplante Funktionen fehlen. Nachkommastellen werden gespeichert, noch nicht überall angewendet.
+
+### Entwicklungsstand beta.1-dev1
+Optionaler Scheduler: Dienst aus scheduler-compose.yml unter services ergänzen. HA_SYNC_TIME ist lokale Uhrzeit (Standard 00:05). Nach Neustart wird nach Fälligkeit erneut geprüft; bestehende Tagesablesungen werden übersprungen. Nur ein Scheduler-Dienst vorgesehen. Excel-Export enthält Ablesungen, keine vollständige Datenbanksicherung. HA-Vorschau zeigt umgerechnete Werte. Kein vollständiger Beta-Funktionsumfang; MQTT, Backup/Restore, SMTP, Zählerwechsel-Assistent, vollständiger historischer Import und Chart.js bleiben offen. Keine Live-Tests.

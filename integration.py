@@ -26,7 +26,7 @@ def register(app,db,Meter,Reading,auth,history):
    v=v*units[u]/units[m.unit]
   if not v.is_finite() or (v<0 and kind(m)!='temperature'): raise ValueError('Ungültiger Messwert')
   return v
- def sync(only=None):
+ def sync(only=None, update=False):
   ss={s['entity_id']:s for s in states()}; results=[]
   for m in Meter.query.filter_by(archived=False).order_by(Meter.name):
    c=config(m)
@@ -34,28 +34,36 @@ def register(app,db,Meter,Reading,auth,history):
    if only is None and (not c or not c.automatic):continue
    try:
     rows=history(m);d=date.today()
-    if any(r.day==d for r in rows): results.append((m.name,'Übersprungen: heute bereits erfasst'));continue
+    existing=next((r for r in rows if r.day==d),None)
+    if existing and (not update or existing.source!='HA' or existing.reset): results.append((m.name,'Übersprungen: heute bereits erfasst'));continue
     v=measure(m,ss.get(m.entity))
     if rows and rows[-1].day>d: raise ValueError('Letzte Ablesung liegt in der Zukunft')
     if rows and kind(m)!='temperature':
      if rows[-1].number!=(m.number or 'HA'): raise ValueError('Zählernummer abweichend; Zählerwechsel prüfen')
      if v<rows[-1].value: raise ValueError(f'Messwert {v} kleiner als letzter Stand {rows[-1].value}')
-    db.session.add(Reading(meter_id=m.id,day=d,value=v,number=m.number or 'HA',source='HA',reset=False));db.session.commit()
+    if existing: existing.value=v
+    else: db.session.add(Reading(meter_id=m.id,day=d,value=v,number=m.number or 'HA',source='HA',reset=False))
+    db.session.commit()
     results.append((m.name,f'Gespeichert: {v} {m.unit}'))
    except Exception as exc:
     db.session.rollback();app.logger.exception('HA-Ablesung fehlgeschlagen: %s',m.name)
     results.append((m.name,'Fehler: '+(str(exc) if isinstance(exc,ValueError) else type(exc).__name__)))
   return results
+ app.extensions['ha_sync']=sync
  @app.cli.command('ha-sync')
  def cli(): print(sync())
+ def preview(m,s):
+  try: return measure(m,s)
+  except (ValueError,ArithmeticError): return None
  @app.route('/integration',methods=['GET','POST'])
  @auth
  def integration():
   entities=[]
   if request.method=='POST':
    try:
-    if request.form.get('action') in ('sync','single'):
-     for name,result in sync(int(request.form['meter_id']) if request.form['action']=='single' else None): flash(f'{name}: {result}')
+    if request.form.get('action') in ('sync','single','update'):
+     results=sync(int(request.form['meter_id']) if request.form['action']=='single' else None, update=request.form['action']=='update')
+     flash(' · '.join(f'{name}: {result}' for name,result in results) or 'Keine Zähler ausgewählt')
     elif request.form.get('action')=='load':entities=states()
     else:
      m=db.session.get(Meter,int(request.form['meter_id']));c=config(m) or Config(meter_id=m.id);c.role=request.form['role'];assert c.role in ROLES;c.automatic='automatic' in request.form;c.places=int(request.form['places']);assert 0<=c.places<=6;m.entity=request.form['entity'].strip();db.session.add(c);db.session.commit();flash('Gespeichert')
@@ -69,5 +77,5 @@ def register(app,db,Meter,Reading,auth,history):
   if not entities:
    try: entities=states()
    except Exception: pass
-  return render_template('integration.html',meters=Meter.query.filter_by(archived=False).order_by(Meter.name).all(),config=config,kind=kind,roles=ROLES,entities=entities,live={e['entity_id']:e for e in entities},history=history)
+  return render_template('integration.html',meters=Meter.query.filter_by(archived=False).order_by(Meter.name).all(),config=config,kind=kind,roles=ROLES,entities=entities,live={e['entity_id']:e for e in entities},history=history,measure=measure,preview=preview)
  return kind

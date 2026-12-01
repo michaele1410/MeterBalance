@@ -8,3 +8,5 @@ requests==2.32.5
 pyotp==2.9.0
 qrcode[pil]==8.2
 cryptography>=44,<48
+
+paho-mqtt==2.1.0
