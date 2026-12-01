@@ -1,3 +1,5 @@
+> Aktuelle Update- und Freigabehinweise: [RELEASE-CHECK.md](RELEASE-CHECK.md). Die nachfolgenden dev-Abschnitte sind historische Entwicklungsnotizen.
+
 # MeterBalance v0.1.0 – Entwicklungsprototyp
 
 Nicht produktionsreif. Eigenständige Implementierung, BottleBalance konnte nicht geklont werden. Keine privaten Excel-Daten enthalten.
@@ -58,3 +60,9 @@ Auswertungen: responsive Übersicht aller aktiven Zähler, Jahresvergleich, Kale
 ## v0.3.0-beta.1-dev18
 
 Zähler hinzufügen in Zähler & Verträge verschoben; nach dem Anlegen Rückkehr zur Verwaltung.
+
+## v0.3.0-beta.1-dev20
+Energieübersicht mit gemeinsamen Messtagen und bedingtem Hausverbrauch. Keine direkten PV-Flüsse abgeleitet.
+
+## v0.3.0-beta.1-dev21
+Auswertungsfilter gelten auch für Kosten und PV. Die Jahresprognose bleibt auf das aktuelle Kalenderjahr beschränkt. CI prüft PostgreSQL und ARM64 unter QEMU vor Veröffentlichung. Keine neue Datenbankmigration.

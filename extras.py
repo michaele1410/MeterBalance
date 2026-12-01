@@ -40,7 +40,18 @@ def register(app,db,Meter,Reading,Contract,auth,history):
   a=db.get_or_404(Attachment,id);return send_file(io.BytesIO(a.data),as_attachment=True,download_name=a.name,mimetype='application/octet-stream')
  class ReminderLog(db.Model):
   day=db.Column(db.Date,primary_key=True)
+ class GardenReminderLog(db.Model):
+  day=db.Column(db.Date,primary_key=True)
  def scheduled_reminder(now):
+  garden_days=os.getenv('GARDEN_REMINDER_DAYS','').strip()
+  if garden_days and now.month==11:
+   targets=sorted(set(int(x) for x in garden_days.split(',')))
+   if any(not 1<=x<=30 for x in targets): raise ValueError('GARDEN_REMINDER_DAYS: 1–30')
+   for target_day in targets:
+    key=now.date().replace(day=target_day)
+    if now.day>=target_day and not db.session.get(GardenReminderLog,key):
+     send_mail('MeterBalance Gartenwasser','Bitte Wasser außen ablesen und rechtzeitig an die Stadt melden. Meldefrist prüfen.')
+     db.session.add(GardenReminderLog(day=key));db.session.commit()
   target=int(os.getenv('REMINDER_DAY','0'))
   if not target: return
   if not 1<=target<=28: raise ValueError('REMINDER_DAY muss 1–28 sein')

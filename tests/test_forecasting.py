@@ -25,3 +25,14 @@ class TariffForecastTest(unittest.TestCase):
   actual={date(2026,1,1)+timedelta(days=i):Decimal(2) for i in range(31)}
   usage.update(actual)
   self.assertEqual(tariff_projection(2026,date(2026,2,1),usage,actual,lambda d,v:v),(Decimal(396),'Saisonal (Vorjahr)'))
+
+class ForecastCurveTest(unittest.TestCase):
+ def test_monthly_reconciles(self):
+  from forecasting import tariff_projection
+  from datetime import timedelta
+  actual={date(2026,1,1)+timedelta(days=i):Decimal(1) for i in range(31)}
+  curve={}
+  total,_=tariff_projection(2026,date(2026,2,1),actual,actual,lambda d,v:v*2,curve=curve)
+  self.assertEqual(sum(curve.values())+sum(actual.values()),total)
+  self.assertEqual(curve[2],56)
+  self.assertNotIn(1,curve)

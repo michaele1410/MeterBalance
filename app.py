@@ -27,8 +27,12 @@ def auth(f):
   if not session.get('uid'): return redirect(url_for('login'))
   return f(*a,**k)
  return inner
-def num(v):
- n=Decimal(str(v).replace(',','.')); assert n.is_finite() and n>=0; return n
+def num(v, signed=False):
+ n=Decimal(str(v).replace(',','.'))
+ if not n.is_finite() or (not signed and n<0): raise ValueError('Ungültiger Zahlenwert')
+ return n
+def is_temperature(m):
+ return app.extensions['meter_kind'](m)=='temperature'
 def day(v): return date.fromisoformat(v)
 def history(m): return Reading.query.filter_by(meter_id=m.id).order_by(Reading.day,Reading.id).all()
 def usage(rows):
@@ -58,13 +62,13 @@ def batch_save():
   for m in Meter.query.filter_by(archived=False).with_for_update().all():
    raw=request.form.get(f'value_{m.id}','').strip()
    if not raw: continue
-   v=num(raw); number=request.form.get(f'number_{m.id}','').strip(); reset=f'reset_{m.id}' in request.form
+   v=num(raw,is_temperature(m)); number=request.form.get(f'number_{m.id}','').strip(); reset=f'reset_{m.id}' in request.form
    if not number: raise ValueError(f'{m.name}: Zählernummer fehlt')
    rows=history(m)
    if any(r.day==d for r in rows): raise ValueError(f'{m.name}: Datum bereits vorhanden')
    prev=next((r for r in reversed(rows) if r.day<d),None); nxt=next((r for r in rows if r.day>d),None)
-   if prev and not reset and (prev.number!=number or prev.value>v): raise ValueError(f'{m.name}: Zählerwechsel oder Stand prüfen')
-   if nxt and not nxt.reset and (nxt.number!=number or nxt.value<v): raise ValueError(f'{m.name}: Folgeablesung prüfen')
+   if not is_temperature(m) and prev and not reset and (prev.number!=number or prev.value>v): raise ValueError(f'{m.name}: Zählerwechsel oder Stand prüfen')
+   if not is_temperature(m) and nxt and not nxt.reset and (nxt.number!=number or nxt.value<v): raise ValueError(f'{m.name}: Folgeablesung prüfen')
    db.session.add(Reading(meter_id=m.id,day=d,value=v,number=number,reset=reset,source='manuell',note=request.form.get(f'note_{m.id}')))
    if not nxt: m.number=number
    count+=1
@@ -91,18 +95,26 @@ def index():
 @app.post('/meter')
 @auth
 def meter():
- f=request.form; db.session.add(Meter(name=f['name'],unit=f['unit'],number=f['number'],entity=f.get('entity','')));db.session.commit();return redirect('/manage')
+ f=request.form
+ try:
+  name=f['name'].strip();unit=f['unit'].strip();number=f['number'].strip()
+  if not name or not unit or not number: raise ValueError('Name, Einheit und Nummer erforderlich')
+  db.session.add(Meter(name=name,unit=unit,number=number,entity=f.get('entity','').strip()));db.session.commit();flash('Zähler angelegt')
+ except Exception:
+  db.session.rollback();flash('Zähler nicht angelegt: Angaben oder doppelten Namen prüfen')
+ return redirect('/manage')
 @app.post('/reading')
 @auth
 def reading():
  f=request.form;m=db.get_or_404(Meter,int(f['meter_id']))
  try:
-  d=day(f['day']);v=num(f['value']);number=f['number'].strip();reset='reset' in f
+  d=day(f['day']);v=num(f['value'],is_temperature(m));number=f['number'].strip();reset='reset' in f
   assert d<=date.today() and number
+  if Reading.query.filter_by(meter_id=m.id,day=d).first(): raise ValueError('Datum bereits vorhanden')
   prev=Reading.query.filter(Reading.meter_id==m.id,Reading.day<d).order_by(Reading.day.desc()).first()
   nxt=Reading.query.filter(Reading.meter_id==m.id,Reading.day>d).order_by(Reading.day).first()
-  assert not prev or reset or (prev.number==number and prev.value<=v)
-  assert not nxt or nxt.reset or (nxt.number==number and nxt.value>=v)
+  assert is_temperature(m) or not prev or reset or (prev.number==number and prev.value<=v)
+  assert is_temperature(m) or not nxt or nxt.reset or (nxt.number==number and nxt.value>=v)
   db.session.add(Reading(meter_id=m.id,day=d,value=v,number=number,note=f.get('note'),source='manuell',reset=reset))
   if not nxt: m.number=number
   db.session.commit();flash('Ablesung gespeichert')
@@ -163,18 +175,22 @@ def analytics():
  if not 1900<=year<=2100: year=date.today().year
  period=request.args.get('period','month')
  if period not in ('month','quarter','year'): period='month'
+ from ranges import bounds,prior,buckets,range_profile
+ start,end,range_mode=bounds(request.args,year,date.today())
+ keys,_=buckets(start,end,period)
  labels=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'] if period=='month' else ['Q1','Q2','Q3','Q4'] if period=='quarter' else ['Jahr']
+ labels=[f'{y}-{n:02d}' if period=='month' else f'{y} Q{n}' if period=='quarter' else str(y) for y,n in keys]
  from energy import role
  kind=app.extensions.get('meter_kind',lambda x:role(x.name))
  cards=[]
  for x in meters:
   if x.archived and x!=m: continue
   rows=history(x); k=kind(x); temp=k=='temperature'
-  current=profile(rows,year,period,temp)
-  previous=profile(rows,year-1,period,temp)
-  points=[dict(label=r.day.isoformat(),value=float(r.value),reset=bool(r.reset or (i and (r.number!=rows[i-1].number or r.value<rows[i-1].value))) and not temp) for i,r in enumerate(rows) if r.day.year==year]
+  current=range_profile(rows,start,end,period,temp)
+  previous=range_profile(rows,prior(start),prior(end),period,temp)
+  points=[dict(label=r.day.isoformat(),value=float(r.value),reset=bool(r.reset or (i and (r.number!=rows[i-1].number or r.value<rows[i-1].value))) and not temp) for i,r in enumerate(rows) if start<=r.day<=end]
   cards.append(dict(id=x.id,name=x.name,unit=x.unit,role=k,current=current,previous=previous,points=points,last=rows[-1].day if rows else None))
- return render_template('analytics.html',meters=meters,m=m,year=year,period=period,cards=cards,labels=labels,financial=app.extensions['balance_data'](year))
+ return render_template('analytics.html',meters=meters,m=m,year=year,period=period,cards=cards,labels=labels,financial=app.extensions['balance_data'](year,start,end),start=start,end=end,range_mode=range_mode)
 
 from extensions import register
 begin_login=register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day)

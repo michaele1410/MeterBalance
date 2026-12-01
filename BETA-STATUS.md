@@ -1,3 +1,5 @@
+> Historisches Entwicklungsprotokoll. Aktueller Prüf- und Freigabestand: RELEASE-CHECK.md.
+
 # dev3
 Auf Basis des hochgeladenen dev2. Neu: Gunicorn gthread, HTTP-Healthcheck mit DB-Prüfung, Scheduler wartet auf Web-Healthcheck, gemeinsames Speichern der HA-Zuordnungen, Vertragsanhänge (neue Tabelle, max. 5 MB). Einzelablesung aus HA-Konfigurationsseite vorerst entfernt; Sammelablesung bleibt. Vor Update pg_dump erstellen.
 Offen: MQTT-Kosten/Verfügbarkeit, Speicherkennzahlen, Kostenprognosen, Chart.js, vollständiger historischer Import, Backup/Restore-Oberfläche, integrierte Erinnerungsplanung. Keine Live-Tests mit PostgreSQL, HA, MQTT oder ARM64.
@@ -35,3 +37,19 @@ Dashboard: gemeinsame Bilanzberechnung, monatliche Kosten/Einnahmen und Sollabsc
 ## v0.3.0-beta.1-dev18
 
 Zähler hinzufügen in Zähler & Verträge verschoben; nach dem Anlegen Rückkehr zur Verwaltung.
+
+## v0.3.0-beta.1-dev20
+Energiebilanzgrafik unter Auswertungen; keine Schemaänderung.
+
+## dev20
+- Custom date ranges for consumption charts only; financial and energy charts retain calendar-year selection.
+- Independent wastewater rate history with legacy fallback; new tables created by init-db. Old backups accept missing new tables.
+- Optional scheduler environment GARDEN_REMINDER_DAYS=15,25 (November, SMTP required).
+- Annual forecast progress bar, not a monthly forecast curve.
+- PostgreSQL/ARM64/browser tests remain pending.
+
+## dev21
+- Gemeinsamer Datumsfilter für Verbrauch, Kosten und PV in Auswertungen; Kosten/PV monatlich.
+- Monatliche Restkostenprognose für das aktuelle Kalenderjahr, bei lückenloser Bewertung ab Januar.
+- PostgreSQL- und ARM64-QEMU-Smoke-Tests in CI ergänzt, lokal nicht ausgeführt.
+- 44 lokale Unit-Tests, Syntaxprüfungen erfolgreich. Browserprüfung und native ARM64-Prüfung offen.
