@@ -153,3 +153,18 @@ def init_db():
  db.create_all()
  if not User.query.first():
   p=os.environ['ADMIN_PASSWORD'];assert len(p)>=12;db.session.add(User(name=os.getenv('ADMIN_USER','admin'),password=generate_password_hash(p)));db.session.commit()
+
+from analytics import summarize
+@app.get('/analytics')
+@auth
+def analytics():
+ meters=Meter.query.order_by(Meter.name).all()
+ m=db.session.get(Meter,request.args.get('meter',type=int)) if request.args.get('meter',type=int) else (meters[0] if meters else None)
+ year=request.args.get('year',date.today().year,type=int)
+ if not 1900<=year<=2100: year=date.today().year
+ period=request.args.get('period','month')
+ if period not in ('month','quarter','year'): period='month'
+ rows=history(m) if m else []
+ labels=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'] if period=='month' else ['Q1','Q2','Q3','Q4'] if period=='quarter' else ['Jahr']
+ data={'labels':labels,'series':[{'name':str(y),'values':summarize(rows,y,period)} for y in (year-2,year-1,year)],'unit':m.unit if m else '', 'points':[{'label':r.day.isoformat(),'value':float(r.value),'reset':bool(r.reset or (i and (r.number!=rows[i-1].number or r.value<rows[i-1].value)))} for i,r in enumerate(rows) if r.day.year==year]}
+ return render_template('analytics.html',meters=meters,m=m,year=year,period=period,data=data)
