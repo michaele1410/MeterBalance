@@ -62,13 +62,14 @@ def tariff_projection(year, today, usage, actual_costs, price, curve=None, start
     return total, 'Witterung (Vorjahrestemperatur, Näherung)' if weather_values else 'Saisonal (Vorjahr)' if seasonal else 'Linearer Verbrauch'
 
 
-def weather_model(usage, temperatures, observed, today):
+def weather_model(usage, temperatures, observed, today,room=Decimal(20),limit=Decimal(15)):
     """Conservative degree-day model with prior-year daily temperature normals (one year proxy)."""
     from ranges import prior
     from datetime import timedelta
     days=[d for d in observed if d in temperatures]
     if len(days)<30: return None
-    def degree(t): return max(Decimal(0),Decimal(20)-t) if t<15 else Decimal(0)
+    from reporting import heating_degree
+    def degree(t): return heating_degree(t,room,limit)
     warm=[usage[d] for d in days if degree(temperatures[d])==0]
     cold=[d for d in days if degree(temperatures[d])>0]
     if len(warm)<10 or len(cold)<20: return None

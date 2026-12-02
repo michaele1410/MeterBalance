@@ -16,6 +16,11 @@ def register(app,db,Meter,Reading,auth,history):
     if action=='meter' and not mid: raise ValueError('Einzelnen Zähler auswählen')
     start=date.fromisoformat(f['start']) if f.get('start') else date.min; end=date.fromisoformat(f['end']) if f.get('end') else date.max
     if start>end: raise ValueError('Zeitraum prüfen')
+    if f.get('confirm')=='BESTÄTIGEN':
+     from sqlalchemy import text
+     conn=db.session.connection()
+     for t in db.metadata.sorted_tables:
+      if t.name not in ('user','security','audit_event'): conn.execute(text('LOCK TABLE '+conn.dialect.identifier_preparer.quote(t.name)+' IN SHARE ROW EXCLUSIVE MODE'))
     for m in meters: db.session.refresh(m,with_for_update=True)
     selected=[r for m in meters for r in history(m) if action=='meter' or (start<=r.day<=end and (not f.get('source') or r.source==f['source']))]
     if action not in ('meter','convert','delete'): raise ValueError('Aktion unbekannt')
@@ -24,6 +29,8 @@ def register(app,db,Meter,Reading,auth,history):
     token=signer.dumps(snapshot)
     if f.get('confirm')=='BESTÄTIGEN':
      if signer.loads(f.get('token',''))!=snapshot: raise ValueError('Vorschau veraltet; erneut prüfen')
+     if action in ('meter','delete','convert'):
+      app.extensions['before_delete'](f'{action}: {len(selected)} Ablesungen; Zähler {mid or "alle"}')
      if action=='meter':
       # Delete dependent records in reverse foreign-key order.
       ids={ 'meter':[mid] }

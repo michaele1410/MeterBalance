@@ -1,0 +1,2 @@
+# RC17
+Persistente individuelle Zählerreihenfolge innerhalb der vorhandenen Gruppen (ID-Liste). Vertragszeitraum bei eindeutigem Vertrag des gewählten Zählers im gewählten Jahr; bei unbefristetem Vertrag bis heute. Keine Schemaänderung. Individuelle Abrechnungsperioden unabhängig vom Vertrag bleiben offen, ebenso Zoom, Abrechnungsvergleich, witterungsbereinigte Vergleiche, vollständiges Änderungsprotokoll, Anhänge, HA-Status und Bilanzintegration. PostgreSQL-, Browser- und ARM64-Laufzeit nicht geprüft.

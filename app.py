@@ -170,6 +170,7 @@ def api():
 def init_db():
  db.create_all()
  app.extensions["migrate_tariffs"]()
+ with db.engine.begin() as conn: app.extensions["install_audit"](conn)
  if not User.query.first():
   p=os.environ['ADMIN_PASSWORD'];assert len(p)>=12;db.session.add(User(name=os.getenv('ADMIN_USER','admin'),password=generate_password_hash(p)));db.session.commit()
 
@@ -177,8 +178,9 @@ from dashboard import profile
 @app.get('/analytics')
 @auth
 def analytics():
- if not request.args and session.get('analytics_filter'):
-  return redirect(url_for('analytics',**session['analytics_filter']))
+ saved=app.extensions['preference_get']('analytics_filter')
+ if not request.args and saved:
+  return redirect(url_for('analytics',**saved))
  meters=Meter.query.order_by(Meter.archived,Meter.name).all()
  selected=request.args.get('meter',type=int)
  m=next((x for x in meters if x.id==selected),None)
@@ -187,8 +189,15 @@ def analytics():
  period=request.args.get('period','month')
  if period not in ('day','week','month','quarter','year'): period='month'
  from ranges import bounds,prior,buckets,range_profile
- start,end,range_mode=bounds(request.args,year,date.today())
- session['analytics_filter']=dict(year=year,period=period,range=range_mode,**{'from':start.isoformat(),'to':end.isoformat()})
+ move_in=app.extensions['preference_get']('move_in')
+ contracts=Contract.query.filter_by(meter_id=m.id).all() if m else []
+ from ranges import contract_bounds,billing_bounds
+ contract_range=contract_bounds(contracts,date.today(),year)
+ billing_range=billing_bounds(app.extensions['preference_get']('billing_anchors',{}).get(str(m.id) if m else 'all'),year)
+ start,end,range_mode=bounds(request.args,year,date.today(),move_in,contract_range,billing_range)
+ filters=dict(year=year,period=period,range=range_mode,meter=m.id if m else '',**{'from':start.isoformat(),'to':end.isoformat()})
+ if request.args and filters!=saved:
+  app.extensions['preference_put']('analytics_filter',filters);db.session.commit()
  keys,_=buckets(start,end,period)
  labels=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'] if period=='month' else ['Q1','Q2','Q3','Q4'] if period=='quarter' else ['Jahr']
  labels=[y.isoformat() for y,n in keys] if period in ('day','week') else [f'{n:02d}/{str(y)[-2:]}' if period=='month' else f'{y} Q{n}' if period=='quarter' else str(y) for y,n in keys]
@@ -202,7 +211,10 @@ def analytics():
   previous=range_profile(rows,prior(start),prior(end),period,temp)
   points=[dict(label=r.day.isoformat(),value=float(r.value),reset=bool(r.reset or (i and (r.number!=rows[i-1].number or r.value<rows[i-1].value))) and not temp) for i,r in enumerate(rows) if start<=r.day<=end]
   cards.append(dict(id=x.id,name=x.name,unit=x.unit,role=k,current=current,previous=previous,points=points,last=rows[-1].day if rows else None,last_value=float(rows[-1].value) if rows else None))
- return render_template('analytics.html',meters=meters,m=m,year=year,period=period,cards=cards,labels=labels,financial=app.extensions['balance_data'](year,start,end),start=start,end=end,range_mode=range_mode,tab=request.args.get('tab','consumption') if request.args.get('tab') in ('finance','energy','weather') else 'consumption')
+ order=['import','heat','water','garden','pv','bkw','export','charge','discharge','temperature']
+ custom_order=app.extensions['preference_get']('meter_order',[])
+ cards.sort(key=lambda c:(custom_order.index(c['id']) if c['id'] in custom_order else len(custom_order),order.index(c['role']) if c['role'] in order else len(order),c['name']))
+ return render_template('analytics.html',meters=meters,m=m,year=year,period=period,cards=cards,labels=labels,financial=app.extensions['balance_data'](year,start,end),start=start,end=end,range_mode=range_mode,move_in=move_in,contract_range=contract_range,billing_range=billing_range,tab=request.args.get('tab','consumption') if request.args.get('tab') in ('finance','energy','weather','tariffs') else 'consumption')
 
 from extensions import register
 begin_login=register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day)
@@ -244,3 +256,13 @@ register_backup(app,db,auth)
 
 from data_admin import register as register_data
 register_data(app,db,Meter,Reading,auth,history)
+
+from preferences import register as register_preferences
+register_preferences(app,db,auth)
+from quality import register as register_quality
+register_quality(app,auth,Meter,history,Contract)
+from invoices import register as register_invoices
+register_invoices(app,db,auth,Meter)
+
+from audit import register as register_audit
+register_audit(app,db,auth)

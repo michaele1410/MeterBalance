@@ -4,7 +4,7 @@ from datetime import date
 from decimal import Decimal
 from sqlalchemy import select, text
 
-EXCLUDED={'user','security'}
+EXCLUDED={'user','security','audit_event','ha_sync_run'}
 LIMIT=9*1024*1024
 
 def encode(v):
@@ -28,6 +28,33 @@ def decode(v,c):
 def register(app,db,auth):
  from flask import request, render_template, send_file, redirect, flash
  def tables(): return [t for t in db.metadata.sorted_tables if t.name not in EXCLUDED]
+ def snapshot(conn):
+  data={t.name:[{k:encode(v) for k,v in r.items()} for r in conn.execute(select(t)).mappings()] for t in tables() if t.name!='deletion_snapshot'}
+  return json.dumps({'format':'meterbalance-data-1','tables':data},ensure_ascii=False).encode()
+ class DeletionSnapshot(db.Model):
+  id=db.Column(db.Integer,primary_key=True)
+  created=db.Column(db.String(40),nullable=False)
+  description=db.Column(db.Text,nullable=False)
+  payload=db.Column(db.LargeBinary,nullable=False)
+ def before_delete(description):
+  from datetime import datetime,timezone
+  # Same transaction as deletion; lock all application tables against concurrent writes.
+  conn=db.session.connection()
+  for t in tables():
+   conn.execute(text('LOCK TABLE '+conn.dialect.identifier_preparer.quote(t.name)+' IN SHARE ROW EXCLUSIVE MODE'))
+  payload=snapshot(conn)
+  if len(payload)>LIMIT: raise ValueError('Automatische Sicherung zu groß; Löschung abgebrochen')
+  db.session.add(DeletionSnapshot(created=datetime.now(timezone.utc).isoformat(),description=description,payload=payload))
+ app.extensions['before_delete']=before_delete
+ @app.get('/backup/snapshots')
+ @auth
+ def snapshots():
+  return render_template('snapshots.html',rows=DeletionSnapshot.query.with_entities(DeletionSnapshot.id,DeletionSnapshot.created,DeletionSnapshot.description).order_by(DeletionSnapshot.id.desc()).all())
+ @app.get('/backup/snapshots/<int:id>')
+ @auth
+ def snapshot_download(id):
+  row=db.get_or_404(DeletionSnapshot,id)
+  response=send_file(io.BytesIO(row.payload),as_attachment=True,download_name=f'MeterBalance-vor-Loeschung-{id}.json',mimetype='application/json');response.headers['Cache-Control']='no-store';return response
  @app.get('/backup')
  @auth
  def backup_page(): return render_template('backup.html')
@@ -35,8 +62,7 @@ def register(app,db,auth):
  @auth
  def backup_download():
   with db.engine.connect().execution_options(isolation_level='REPEATABLE READ') as conn:
-   data={t.name:[{k:encode(v) for k,v in r.items()} for r in conn.execute(select(t)).mappings()] for t in tables()}
-  payload=json.dumps({'format':'meterbalance-data-1','tables':data},ensure_ascii=False).encode()
+   payload=snapshot(conn)
   if len(payload)>LIMIT: flash('Sicherung zu groß; PostgreSQL-Dump verwenden.');return redirect('/backup')
   response=send_file(io.BytesIO(payload),as_attachment=True,download_name=f'MeterBalance-{date.today()}.json',mimetype='application/json');response.headers['Cache-Control']='no-store';return response
  @app.post('/backup/restore')
@@ -46,7 +72,9 @@ def register(app,db,auth):
    if request.form.get('confirm')!='WIEDERHERSTELLEN': raise ValueError('Bestätigung fehlt')
    raw=request.files['file'].read(LIMIT+1)
    if len(raw)>LIMIT: raise ValueError('Datei zu groß')
-   doc=json.loads(raw); ts=tables()
+   doc=json.loads(raw); ts=[t for t in tables() if t.name!='deletion_snapshot']
+   doc['tables'].setdefault('preference',[])
+   doc['tables'].setdefault('supplier_invoice',[])
    doc['tables'].setdefault('energy_settings',[])
    doc['tables'].setdefault('wastewater_tariff',[])
    doc['tables'].setdefault('garden_reminder_log',[])
@@ -59,6 +87,8 @@ def register(app,db,auth):
      if set(r)!=set(t.columns.keys()): raise ValueError('Tabellenschema passt nicht')
      rows[t.name].append({c.name:decode(r[c.name],c) for c in t.columns})
    with db.engine.begin() as conn:
+    from audit import set_origin
+    set_origin(conn,'JSON-Wiederherstellung')
     for t in ts: conn.execute(text('LOCK TABLE '+conn.dialect.identifier_preparer.quote(t.name)+' IN ACCESS EXCLUSIVE MODE'))
     for t in reversed(ts): conn.execute(t.delete())
     for t in ts:

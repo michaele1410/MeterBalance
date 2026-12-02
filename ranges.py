@@ -1,9 +1,39 @@
 from datetime import date,timedelta
 import calendar
 
-def bounds(args,year,today):
+def contract_bounds(contracts,today,year):
+ eligible=[c for c in contracts if c.start and c.start<=date(year,12,31) and (not c.end or c.end>=date(year,1,1))]
+ if len(eligible)!=1: return None
+ c=eligible[0]; end=c.end or today
+ if end<c.start or (end-c.start).days>3660: return None
+ return c.start,end
+
+def billing_anchor(value):
+ if not value: return None
+ month,day=map(int,value.split('-'))
+ date(2000,month,day)
+ return f'{month:02d}-{day:02d}'
+
+def billing_bounds(anchor,year):
+ if not anchor: return None
+ month,day=map(int,billing_anchor(anchor).split('-'))
+ def start(y): return date(y,month,min(day,calendar.monthrange(y,month)[1]))
+ return start(year),start(year+1)-timedelta(days=1)
+
+def bounds(args,year,today,move_in=None,contract_range=None,billing_range=None):
  p=args.get('range','year'); a=date(year,1,1); b=date(year,12,31)
- if p=='month': a=today.replace(day=1); b=today
+ if p=='billing':
+  if billing_range: a,b=billing_range
+  else: p='year'
+ elif p=='contract':
+  if contract_range: a,b=contract_range
+  else: p='year'
+ elif p=='move_in':
+  try:
+   a=date.fromisoformat(move_in or ''); b=today
+   if a>b or a.year<1900 or (b-a).days>3660: raise ValueError()
+  except ValueError: a,b=date(year,1,1),date(year,12,31); p='year'
+ elif p=='month': a=today.replace(day=1); b=today
  elif p=='last_month': b=today.replace(day=1)-timedelta(days=1); a=b.replace(day=1)
  elif p=='rolling': b=today; a=today-timedelta(days=364)
  elif p=='custom':

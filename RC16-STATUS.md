@@ -1,0 +1,2 @@
+# RC16
+Konfigurierbare Raumtemperatur und Heizgrenze in Allgemein, gemeinsame Berechnungsfunktion für Modell und Prognose. Streudiagramm Wärme gegen Heizgradtage mit Modellgerade und Trainings-RMSE. Nativer Canvas-Vollbildmodus mit Vergrößerungs-Fallback. Keine Schemaänderung. 91 Unit-Tests, Python-, Jinja- und JS-Syntax geprüft. PostgreSQL-, Browser- und ARM64-Laufzeit nicht geprüft. Offen: individuelle Abrechnungszeiträume, Sortierung, Zoom, witterungsbereinigte Vergleiche, Abrechnungsvergleich, vollständiges Änderungsprotokoll, Anhänge, HA-Status und Bilanzintegration.

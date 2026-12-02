@@ -10,6 +10,8 @@ from cryptography.fernet import Fernet
 def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
  from tariffs import register_tariffs, effective
  Tariff,Advance,migrate=register_tariffs(db,Contract)
+ app.extensions["quality_tariff"]=lambda c,d: Tariff.query.filter(Tariff.contract_id==c.id,Tariff.start<=d).order_by(Tariff.start.desc()).first()
+ app.extensions["quality_tariffs"]=lambda c: Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all()
  app.extensions["migrate_tariffs"]=migrate
  class WastewaterTariff(db.Model):
   id=db.Column(db.Integer,primary_key=True)
@@ -21,14 +23,15 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
   id=db.Column(db.Integer,primary_key=True)
   ac=db.Column(db.Boolean,nullable=False)
   solar=db.Column(db.Boolean,nullable=False)
- from energy_settings import flags
+ from energy_settings import flags, return_filters
  @app.post("/energy-settings")
  @auth
  def energy_settings():
   row=db.session.get(EnergySettings,1) or EnergySettings(id=1)
   row.ac="ac" in request.form;row.solar=row.ac and "solar" in request.form
   db.session.add(row);db.session.commit();flash("Energiebilanz-Einstellungen gespeichert")
-  return redirect("/balance")
+  from flask import url_for
+  return redirect(url_for("analytics",tab="energy",_anchor="energy-settings",**return_filters(request.form)))
  class Security(db.Model):
   id=db.Column(db.Integer,primary_key=True); secret=db.Column(db.Text); codes=db.Column(db.Text); last=db.Column(db.BigInteger,default=-1); failures=db.Column(db.Integer,default=0); blocked=db.Column(db.BigInteger,default=0)
  cipher=Fernet(base64.urlsafe_b64encode(hashlib.sha256(app.config['SECRET_KEY'].encode()).digest()))
@@ -133,7 +136,8 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    except ValueError as e: db.session.rollback();flash(str(e))
    except Exception: db.session.rollback();app.logger.exception('Vertragsverwaltung');flash('Speichern fehlgeschlagen (Datum oder doppelte Einträge prüfen)')
    return redirect('/manage')
-  return render_template('manage.html',meters=Meter.query.all(),contracts=Contract.query.order_by(Contract.start).all(),tariffs=Tariff.query.order_by(Tariff.start).all(),advances=Advance.query.order_by(Advance.start).all(),today=date.today(),wastewater_tariffs=WastewaterTariff.query.order_by(WastewaterTariff.start).all(),kind=kind)
+  attachments,contract_attachments=app.extensions['document_lists']()
+  return render_template('manage.html',attachments=attachments,contract_attachments=contract_attachments,meters=Meter.query.all(),contracts=Contract.query.order_by(Contract.start).all(),tariffs=Tariff.query.order_by(Tariff.start).all(),advances=Advance.query.order_by(Advance.start).all(),today=date.today(),wastewater_tariffs=WastewaterTariff.query.order_by(WastewaterTariff.start).all(),kind=kind)
  @app.route('/reading/<int:id>/edit',methods=['GET','POST'])
  @auth
  def edit(id):
@@ -163,7 +167,9 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
   start=start or date(year,1,1); end=end or date(year,12,31)
   from ranges import buckets,range_profile
   keys,key=buckets(start,end,'month'); labels=[f'{m:02d}/{y}' for y,m in keys]
-  from reporting import contract_window,day_class,finance_summary,heat_weather,weather_diagnostics,monthly_recommendation
+  from reporting import contract_window,day_class,finance_summary,heat_weather,weather_diagnostics,monthly_recommendation,normalized_weather_comparison
+  from preferences import heating_settings
+  room,limit=heating_settings(*app.extensions['preference_get']('heating',['20','15']))
   series=[];costs=[]; meters=Meter.query.filter_by(archived=False).all(); data={m.id:dict(daily(history(m))) for m in meters}; roles={m.id:kind(m) for m in meters}
   for m in meters:
    k=roles[m.id]; rows=history(m)
@@ -209,15 +215,21 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    curve={}
    from forecasting import weather_model
    temps=[t for t in meters if roles[t.id]=="temperature" and t.unit=="°C"]
-   model=weather_model(data[m.id],{r.day:r.value for r in history(temps[0])},actual_costs,date.today()) if k=="heat" and len(temps)==1 else None
+   model=weather_model(data[m.id],{r.day:r.value for r in history(temps[0])},actual_costs,date.today(),room,limit) if k=="heat" and len(temps)==1 else None
    projection,method=tariff_projection(year,date.today(),data[m.id],actual_costs,future_price,curve=curve,start=max(start,contract_window(cs,start.year)),end=end+timedelta(days=1),weather=model,dated_curve=True) if start<=date.today()<=end and (end-start).days>=30 else (None,None)
+   forecast_start=max(start,contract_window(cs,start.year))
+   observed=sorted(actual_costs)
+   cutoff=observed[-1]+timedelta(days=1) if observed else forecast_start
+   gaps=[forecast_start+timedelta(days=i) for i in range(max(0,(cutoff-forecast_start).days)) if forecast_start+timedelta(days=i) not in actual_costs]
+   future_days=[cutoff+timedelta(days=i) for i in range(max(0,(end-cutoff).days+1))] if start<=date.today()<=end else []
+   diagnostics=dict(gaps=len(gaps),first_gap=gaps[0] if gaps else None,observed=len(observed),future_tariff_missing=sum(future_price(d,Decimal(0)) is None for d in future_days),weather_missing=sum(model(d) is None for d in future_days) if model else None,model_ready=model is not None,active=start<=date.today()<=end)
    forecast_advance=None
    if projection is not None:
     from reporting import projected_advances
     forecast_advance=projected_advances(cs,adv,max(start,contract_window(cs,start.year)),end)
    from dashboard import monthly_money
    expected=max(0,(min(end,date.today()-timedelta(days=1))-start).days+1)
-   costs.append(dict(recommended=monthly_recommendation(projection,max(start,contract_window(cs,start.year)),end,k=="export"),forecast_advance=forecast_advance,expected=expected,monthly=monthly_money(data[m.id],actual_costs,actual_advances,year,start,end),curve=[float(curve[y,month]) if (y,month) in curve else None for y,month in keys] if projection is not None else None,water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if actual_costs else None,missing=missing,before=before,outside=outside,forecast_start=max(start,contract_window(cs,start.year)),days=days,paid=paid if actual_advances else None,comparable_total=sum(actual_costs[d] for d in actual_advances) if actual_advances else None,income=k=='export'))
+   costs.append(dict(diagnostics=diagnostics,recommended=monthly_recommendation(projection,max(start,contract_window(cs,start.year)),end,k=="export"),forecast_advance=forecast_advance,expected=expected,monthly=monthly_money(data[m.id],actual_costs,actual_advances,year,start,end),curve=[float(curve[y,month]) if (y,month) in curve else None for y,month in keys] if projection is not None else None,water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if actual_costs else None,missing=missing,before=before,outside=outside,forecast_start=max(start,contract_window(cs,start.year)),days=days,paid=paid if actual_advances else None,comparable_total=sum(actual_costs[d] for d in actual_advances) if actual_advances else None,income=k=='export'))
   energy=[]
   factor={'Wh':Decimal('.001'),'kWh':Decimal(1),'MWh':Decimal(1000)}
   required=('import','export','pv','bkw','charge','discharge')
@@ -236,17 +248,15 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
   for h in meters:
    if roles[h.id]!="heat":continue
    for t in meters:
-    if roles[t.id]!="temperature":continue
-    pairs=heat_weather(data[h.id],{r.day:r.value for r in history(t)},start,end,date.today())
-    if pairs:weather.append(dict(diagnostics=weather_diagnostics(pairs),points=[dict(label=x[0].isoformat(),heat=float(x[1]),temp=float(x[2])) for x in pairs],heat=h.name,temp=t.name,days=len(pairs),usage=sum(x[1] for x in pairs),degree=sum(x[3] for x in pairs),mean=sum(x[2] for x in pairs)/len(pairs)))
+    if roles[t.id]!="temperature" or t.unit!="°C":continue
+    pairs=heat_weather(data[h.id],{r.day:r.value for r in history(t)},start,end,date.today(),room,limit)
+    if pairs:weather.append(dict(comparison=normalized_weather_comparison(pairs,data[h.id],{r.day:r.value for r in history(t)},date.today(),room,limit),diagnostics=weather_diagnostics(pairs),points=[dict(label=x[0].isoformat(),heat=float(x[1]),temp=float(x[2]),degree=float(x[3])) for x in pairs],room=float(room),limit=float(limit),heat=h.name,unit=h.unit,temp=t.name,days=len(pairs),usage=sum(x[1] for x in pairs),degree=sum(x[3] for x in pairs),mean=sum(x[2] for x in pairs)/len(pairs)))
   return dict(summary=finance_summary(costs),weather=weather,common_start=min(common) if common else None,common_end=max(common) if common else None,year=year,labels=labels,start=start,end=end,series=series,costs=costs,energy=energy,energy_status=status,energy_partial=partial,energy_ac=ac,energy_solar=solar,energy_overview=energy_overview(energy),tariff_history=[(m.name,c,t) for m in meters for c in Contract.query.filter_by(meter_id=m.id).all() for t in Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all()])
  app.extensions['balance_data']=balance_data
  @app.get('/balance')
  @auth
  def balance():
-  year=request.args.get('year',date.today().year,type=int)
-  if not 1900<=year<=2100:year=date.today().year
-  from ranges import bounds
-  start,end,mode=bounds(request.args,year,date.today())
-  return render_template('balance.html',range_mode=mode,**balance_data(year,start,end))
+  from flask import url_for
+  args={k:request.args[k] for k in ('year','range','from','to','meter','period') if k in request.args}
+  return redirect(url_for('analytics',tab='finance',**args))
  return begin_login

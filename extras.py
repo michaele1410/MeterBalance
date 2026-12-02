@@ -10,6 +10,31 @@ def register(app,db,Meter,Reading,Contract,auth,history):
   id=db.Column(db.Integer,primary_key=True); meter_id=db.Column(db.Integer,db.ForeignKey('meter.id'),nullable=False); name=db.Column(db.String(200)); data=db.Column(db.LargeBinary,nullable=False)
  class ContractAttachment(db.Model):
   id=db.Column(db.Integer,primary_key=True); contract_id=db.Column(db.Integer,db.ForeignKey('contract.id',ondelete='CASCADE'),nullable=False); name=db.Column(db.String(200)); data=db.Column(db.LargeBinary,nullable=False)
+ def document_lists():
+  return (db.session.query(Attachment.id,Attachment.meter_id,Attachment.name).all(),db.session.query(ContractAttachment.id,ContractAttachment.contract_id,ContractAttachment.name).all())
+ app.extensions['document_lists']=document_lists
+ @app.post('/documents/<scope>/<int:owner>')
+ @auth
+ def documents(scope,owner):
+  if scope=='meter':
+   m=db.get_or_404(Meter,owner); model=Attachment; field='meter_id'
+  elif scope=='contract':
+   c=db.get_or_404(Contract,owner); m=db.get_or_404(Meter,c.meter_id); model=ContractAttachment; field='contract_id'
+  else: abort(404)
+  try:
+   action=request.form.get('action')
+   if action=='upload':
+    f=request.files['file']; data=f.read(5*1024*1024+1)
+    if not data or len(data)>5*1024*1024: raise ValueError('Datei maximal 5 MB und nicht leer')
+    db.session.add(model(**{field:owner,'name':(secure_filename(f.filename) or 'Anhang')[:200],'data':data}))
+   elif action=='delete':
+    a=model.query.filter_by(id=int(request.form['document_id']),**{field:owner}).first_or_404()
+    db.session.delete(a)
+   else: raise ValueError('Unbekannte Aktion')
+   db.session.commit(); flash('Dokument gespeichert' if action=='upload' else 'Dokument gelöscht')
+  except (ValueError,KeyError) as e:
+   db.session.rollback(); flash(str(e))
+  return redirect('/manage#meter-'+str(m.id))
  @app.get('/contract-attachment/<int:id>')
  @auth
  def contract_attachment(id):
