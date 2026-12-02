@@ -3,10 +3,37 @@ import json, os
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 from types import SimpleNamespace
-from universal import validate
+from universal import validate, convert
+from decimal import Decimal
 
 ZONE=ZoneInfo('Europe/Berlin')
 SOURCE='HA-Historie'
+
+def statistic_units(metadata):
+ # The statistics API returns values in the statistics unit, not necessarily
+ # the live entity unit. Never guess a unit from the meter configuration.
+ result={}
+ for item in metadata:
+  key=item.get('statistic_id')
+  unit=next((item.get(field) for field in ('statistics_unit_of_measurement','unit_of_measurement','unit') if isinstance(item.get(field),str) and item[field].strip()),None)
+  if key and (unit or key not in result): result[key]=unit
+ return result
+
+def convert_statistic(value,source,target):
+ aliases={'m3':'m³','m^3':'m³','°c':'°C','wh':'Wh','kwh':'kWh','mwh':'MWh','l':'L','liter':'L','litre':'L','°f':'°F','k':'K'}
+ def norm(u):
+  u=u.strip() if isinstance(u,str) else ''
+  return aliases.get(u.lower(),u)
+ a,b=norm(source),norm(target)
+ try:
+  if not a or not b: raise ValueError('Einheit fehlt')
+  if a=='L' and b=='m³': return convert(Decimal(str(value))/1000,b,b)
+  if a=='m³' and b=='L': return convert(Decimal(str(value))*1000,b,b)
+  if b=='°C' and a in ('°F','K'):
+   v=Decimal(str(value));return convert((v-32)*5/9 if a=='°F' else v-Decimal('273.15'),b,b)
+  return convert(value,a,b)
+ except ValueError as exc:
+  raise ValueError(f'{exc}: HA-Statistikeinheit {source or "nicht geliefert"!r}, Zählereinheit {target!r}') from exc
 
 def fetch(entities,start,end):
  import websocket
@@ -28,7 +55,7 @@ def fetch(entities,start,end):
      return r['result']
   meta=call(1,type='recorder/list_statistic_ids',statistic_type='sum')
   meta2=call(2,type='recorder/list_statistic_ids',statistic_type='mean')
-  units={x['statistic_id']:x.get('unit_of_measurement') for x in meta+meta2}
+  units=statistic_units(meta+meta2)
   a=datetime.combine(start,time.min,ZONE)-timedelta(hours=1)
   b=datetime.combine(end+timedelta(days=1),time.min,ZONE)
   data={}; i=3
