@@ -99,4 +99,6 @@ def register(app,db,Meter,Reading,auth,history):
    try: entities=states()
    except Exception as exc: app.logger.warning("HA-Livewerte nicht verfügbar: %s",type(exc).__name__)
   return render_template('integration.html',meters=Meter.query.filter_by(archived=False).order_by(Meter.name).all(),config=config,kind=kind,roles=ROLES,entities=entities,live={e['entity_id']:e for e in entities},history=history,measure=measure,preview=preview,diagnostic=diagnostic)
+ from ha_history_route import register as register_history
+ register_history(app,db,Meter,Reading,auth,history,kind)
  return kind
