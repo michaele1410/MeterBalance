@@ -1,0 +1,31 @@
+.ha-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 12px;
+}
+.ha-grid article {
+  margin: 0;
+}
+.ha-grid input:not([type="checkbox"]),
+.ha-grid select {
+  width: 100%;
+  margin: 4px 0 12px;
+}
+.ha-grid label {
+  font-weight: 500;
+}
+.ha-grid small {
+  overflow-wrap: anywhere;
+  display: block;
+  min-height: 3em;
+}
+.ha-grid article {
+  height: 100%;
+  box-sizing: border-box;
+}
+.ha-grid {
+  align-items: stretch;
+}
+.ha-grid h2 {
+  margin-top: 0;
+}

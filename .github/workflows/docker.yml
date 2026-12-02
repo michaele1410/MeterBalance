@@ -10,7 +10,7 @@ on:
       version:
         description: 'Docker Image Version'
         required: true
-        default: 'v0.3.0-beta.1-rc29'
+        default: 'v0.3.0-beta.1'
 
 permissions:
   contents: read
@@ -47,6 +47,7 @@ jobs:
           flask --app app init-db
           flask --app app init-db
           PYTHONPATH=. python scripts/smoke.py
+          PYTHONPATH=. python scripts/postgres_regression.py
       - name: Browser checks (desktop and mobile)
         env:
           DATABASE_URL: postgresql+psycopg://meterbalance:test-password@localhost:5432/meterbalance
