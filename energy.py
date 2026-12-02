@@ -29,3 +29,24 @@ def electricity_balance(v, compatible=False, solar_only=False):
   if gen>0: result['self_use']=100*(gen-v['export'])/gen
   if load>0 and v['import']<=load: result['autonomy']=100*(load-v['import'])/load
  return result
+
+
+def coverage(groups,start,end,today):
+    status={}
+    sets=[]
+    for k,g in groups.items():
+        ds=set.intersection(*(set(x) for x in g)) if g else set()
+        ds={d for d in ds if start<=d<=end and d<today}
+        status[k]={'meters':len(g),'days':len(ds)}
+        sets.append(ds)
+    return status,set.intersection(*sets) if sets else set()
+
+def partial_months(groups,keys,start,end,today):
+    result=[]
+    for y,m in keys:
+        for k,g in groups.items():
+            ds=set.intersection(*(set(x) for x in g)) if g else set()
+            ds={d for d in ds if start<=d<=end and d<today and d.year==y and d.month==m}
+            if ds:
+                result.append(dict(label=f'{m:02d}/{y}',role=ROLES[k],days=len(ds),value=sum(x[d] for x in g for d in ds)))
+    return result

@@ -47,6 +47,7 @@ def register(app,db,auth):
    raw=request.files['file'].read(LIMIT+1)
    if len(raw)>LIMIT: raise ValueError('Datei zu groß')
    doc=json.loads(raw); ts=tables()
+   doc['tables'].setdefault('energy_settings',[])
    doc['tables'].setdefault('wastewater_tariff',[])
    doc['tables'].setdefault('garden_reminder_log',[])
    if doc['format']!='meterbalance-data-1' or set(doc['tables'])!={t.name for t in ts}: raise ValueError('Sicherungsformat passt nicht')

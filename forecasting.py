@@ -9,7 +9,7 @@ def annual_projection(year, days, total, missing, today):
     return total * Decimal(length) / Decimal(days)
 
 
-def tariff_projection(year, today, usage, actual_costs, price, curve=None):
+def tariff_projection(year, today, usage, actual_costs, price, curve=None, start=None):
     """Use complete prior-year months as a seasonal profile, scaled to observed usage.
 
     Without a complete profile use the observed daily mean. Never fill historical
@@ -19,7 +19,7 @@ def tariff_projection(year, today, usage, actual_costs, price, curve=None):
     import calendar
     if year != today.year or len(actual_costs) < 30:
         return None, None
-    start = date(year, 1, 1)
+    start = start or date(year, 1, 1)
     end = date(year + 1, 1, 1)
     observed = sorted(actual_costs)
     cutoff = observed[-1] + timedelta(days=1)

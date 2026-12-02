@@ -1,3 +1,4 @@
+from reading_values import reading_value
 import os, io, csv, json, secrets
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
@@ -62,7 +63,7 @@ def batch_save():
   for m in Meter.query.filter_by(archived=False).with_for_update().all():
    raw=request.form.get(f'value_{m.id}','').strip()
    if not raw: continue
-   v=num(raw,is_temperature(m)); number=request.form.get(f'number_{m.id}','').strip(); reset=f'reset_{m.id}' in request.form
+   v=reading_value(raw,is_temperature(m)); number=request.form.get(f'number_{m.id}','').strip(); reset=f'reset_{m.id}' in request.form
    if not number: raise ValueError(f'{m.name}: Zählernummer fehlt')
    rows=history(m)
    if any(r.day==d for r in rows): raise ValueError(f'{m.name}: Datum bereits vorhanden')
@@ -108,7 +109,7 @@ def meter():
 def reading():
  f=request.form;m=db.get_or_404(Meter,int(f['meter_id']))
  try:
-  d=day(f['day']);v=num(f['value'],is_temperature(m));number=f['number'].strip();reset='reset' in f
+  d=day(f['day']);v=reading_value(f['value'],is_temperature(m));number=f['number'].strip();reset='reset' in f
   assert d<=date.today() and number
   if Reading.query.filter_by(meter_id=m.id,day=d).first(): raise ValueError('Datum bereits vorhanden')
   prev=Reading.query.filter(Reading.meter_id==m.id,Reading.day<d).order_by(Reading.day.desc()).first()
@@ -123,34 +124,37 @@ def reading():
 @app.get('/history/<int:id>')
 @auth
 def detail(id):
- m=db.get_or_404(Meter,id);return render_template('history.html',m=m,rows=usage(history(m)),contracts=Contract.query.filter_by(meter_id=id).order_by(Contract.start.desc()).all())
+ m=db.get_or_404(Meter,id);return render_template('history.html',m=m,attachments=db.session.execute(db.metadata.tables['attachment'].select().where(db.metadata.tables['attachment'].c.meter_id==id)).mappings().all(),contract_attachments=db.session.execute(db.metadata.tables['contract_attachment'].select()).mappings().all(),rows=usage(history(m)),contracts=Contract.query.filter_by(meter_id=id).order_by(Contract.start.desc()).all())
 @app.get('/export')
 @auth
 def export():
- s=io.StringIO();w=csv.writer(s,delimiter=';');w.writerow(['Zähler','Datum','Nummer','Stand','Einheit','Verbrauch','Quelle'])
- for m in Meter.query.all():
-  for r,d in usage(history(m)):w.writerow([m.name,r.day,r.number,r.value,m.unit,d,r.source])
- return Response(s.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename=ablesungen.csv'})
-BLOCKS=[(4,'Strombezug','kWh'),(18,'Stromeinspeisung','kWh'),(29,'Balkonkraftwerk','kWh'),(36,'Wasser','m³'),(50,'Wasser außen','m³'),(64,'Fernwärme','MWh')]
+ from universal import HEAD
+ s=io.StringIO();w=csv.writer(s,delimiter=';');w.writerow(HEAD)
+ for m in Meter.query.order_by(Meter.name):
+  for r in history(m):w.writerow([r.day,m.name,r.number,r.value,m.unit,'Ja' if r.reset else 'Nein',r.note or ''])
+ return Response('\ufeff'+s.getvalue(),mimetype='text/csv',headers={'Content-Disposition':'attachment; filename=ablesungen.csv'})
 @app.route('/import',methods=['GET','POST'])
 @auth
 def import_excel():
+ from universal import parse,convert,validate
  rows=[]
  if request.method=='POST':
   try:
+   rows=json.loads(request.form['rows']) if 'confirm' in request.form else parse(request.files['file'])
    if 'confirm' in request.form:
-    from historical import convert_value
-    rows=json.loads(request.form['rows'])
-    for x in rows:
-     m=Meter.query.filter_by(name=x['name']).first()
-     if not m: m=Meter(name=x['name'],unit=x['unit'],number=x['number']);db.session.add(m);db.session.flush()
-     if not Reading.query.filter_by(meter_id=m.id,day=day(x['day'])).first():db.session.add(Reading(meter_id=m.id,day=day(x['day']),value=convert_value(x['value'],x['unit'],m.unit),number=x['number'],source='excel',reset=x['reset'],note='Excel: Nummer und Datum prüfen'))
+    for name in sorted({x['name'] for x in rows}):
+     group=[x for x in rows if x['name']==name]; m=Meter.query.filter_by(name=name).with_for_update().first()
+     if not m: m=Meter(name=name,unit=group[0]['unit'],number=group[0]['number']);db.session.add(m);db.session.flush()
+     for x in sorted(group,key=lambda x:(x['day'],x['reset'])):
+      d=day(x['day']);v=convert(x['value'],x['unit'],m.unit)
+      if d>date.today(): raise ValueError('Zukunftsdatum')
+      r=Reading.query.filter_by(meter_id=m.id,day=d,number=x['number']).first()
+      if r and request.form.get('mode')!='replace':continue
+      if not r:r=Reading(meter_id=m.id,day=d,number=x['number']);db.session.add(r)
+      r.value=v;r.reset=x['reset'];r.note=x['note'];r.source='excel'
+     db.session.flush(); existing=history(m);validate(existing,is_temperature(m));m.number=existing[-1].number
     db.session.commit();flash('Import gespeichert');return redirect('/')
-   from historical import workbook_rows
-   wb=load_workbook(request.files['file'],data_only=True,read_only=True)
-   try: rows=workbook_rows(wb)
-   finally: wb.close()
-  except Exception:db.session.rollback();flash('Import fehlgeschlagen');rows=[]
+  except Exception as e:db.session.rollback();flash('Import fehlgeschlagen: '+str(e) if isinstance(e,ValueError) else 'Import fehlgeschlagen: Format prüfen');rows=[]
  return render_template('import.html',rows=rows,payload=json.dumps(rows))
 @app.get('/api/v1/meters')
 def api():
@@ -179,7 +183,7 @@ def analytics():
  start,end,range_mode=bounds(request.args,year,date.today())
  keys,_=buckets(start,end,period)
  labels=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'] if period=='month' else ['Q1','Q2','Q3','Q4'] if period=='quarter' else ['Jahr']
- labels=[f'{y}-{n:02d}' if period=='month' else f'{y} Q{n}' if period=='quarter' else str(y) for y,n in keys]
+ labels=[f'{n:02d}/{str(y)[-2:]}' if period=='month' else f'{y} Q{n}' if period=='quarter' else str(y) for y,n in keys]
  from energy import role
  kind=app.extensions.get('meter_kind',lambda x:role(x.name))
  cards=[]
@@ -195,18 +199,21 @@ def analytics():
 from extensions import register
 begin_login=register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day)
 
+@app.get('/import-template.xlsx')
 @app.get('/export.xlsx')
 @auth
 def export_xlsx():
  from openpyxl import Workbook
  from flask import send_file
  wb=Workbook(); ws=wb.active;ws.title='Ablesungen'
- ws.append(['Zähler','Datum','Nummer','Stand','Einheit','Verbrauch','Quelle','Notiz','Wechsel'])
- for m in Meter.query.order_by(Meter.name):
+ from universal import HEAD
+ ws.append(HEAD)
+ for m in (Meter.query.order_by(Meter.name) if request.path=='/export.xlsx' else []):
   for r,d in usage(history(m)):
-   ws.append([m.name,r.day,r.number,float(r.value),m.unit,float(d) if d is not None else None,r.source,r.note,bool(r.reset)])
+   ws.append([r.day,m.name,r.number,str(r.value),m.unit,'Ja' if r.reset else 'Nein',r.note])
    for cell in ws[ws.max_row]:
     if cell.data_type=='f':cell.data_type='s'
+ ws.column_dimensions['C'].number_format='@'
  ws.freeze_panes='A2';ws.auto_filter.ref=ws.dimensions
  out=io.BytesIO();wb.save(out);out.seek(0)
  return send_file(out,as_attachment=True,download_name='MeterBalance-Ablesungen.xlsx')
@@ -226,3 +233,6 @@ def healthz():
 
 from backup import register as register_backup
 register_backup(app,db,auth)
+
+from data_admin import register as register_data
+register_data(app,db,Meter,Reading,auth,history)
