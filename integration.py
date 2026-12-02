@@ -1,3 +1,4 @@
+from reading_values import reading_value
 import os, requests
 from datetime import date
 from decimal import Decimal
@@ -25,22 +26,26 @@ def register(app,db,Meter,Reading,auth,history):
    if u not in units or m.unit not in units: raise ValueError(f'Einheit {u} passt nicht zu {m.unit}')
    v=v*units[u]/units[m.unit]
   if not v.is_finite() or (v<0 and kind(m)!='temperature'): raise ValueError('Ungültiger Messwert')
-  return v
- def sync(only=None, update=False):
+  return reading_value(v,kind(m)=='temperature')
+ def sync(only=None, update=False, manual=False):
   ss={s['entity_id']:s for s in states()}; results=[]
   for m in Meter.query.filter_by(archived=False).order_by(Meter.name):
    c=config(m)
    if only is not None and m.id!=only: continue
-   if only is None and (not c or not c.automatic):continue
+   if only is None and (not m.entity if manual else (not c or not c.automatic)):continue
    try:
+    db.session.refresh(m,with_for_update=True)
     rows=history(m);d=date.today()
     existing=next((r for r in rows if r.day==d),None)
     if existing and (not update or existing.source!='HA' or existing.reset): results.append((m.name,'Übersprungen: heute bereits erfasst'));continue
     v=measure(m,ss.get(m.entity))
     if rows and rows[-1].day>d: raise ValueError('Letzte Ablesung liegt in der Zukunft')
-    if rows and kind(m)!='temperature':
-     if rows[-1].number!=(m.number or 'HA'): raise ValueError('Zählernummer abweichend; Zählerwechsel prüfen')
-     if v<rows[-1].value: raise ValueError(f'Messwert {v} kleiner als letzter Stand {rows[-1].value}')
+    prev=next((r for r in reversed(rows) if r.day<d),None)
+    if kind(m)!='temperature':
+     for ref in (prev,existing):
+      if not ref: continue
+      if ref.number!=(m.number or 'HA'): raise ValueError('Zählernummer abweichend; Zählerwechsel prüfen')
+      if v<ref.value: raise ValueError(f'Messwert {v} kleiner als letzter Stand {ref.value}')
     if existing: existing.value=v
     else: db.session.add(Reading(meter_id=m.id,day=d,value=v,number=m.number or 'HA',source='HA',reset=False))
     db.session.commit()
@@ -52,6 +57,9 @@ def register(app,db,Meter,Reading,auth,history):
  app.extensions['ha_sync']=sync
  @app.cli.command('ha-sync')
  def cli(): print(sync())
+ def diagnostic(m,s):
+  try: measure(m,s); return None
+  except (ValueError,ArithmeticError) as exc: return str(exc)
  def preview(m,s):
   try: return measure(m,s)
   except (ValueError,ArithmeticError): return None
@@ -61,8 +69,14 @@ def register(app,db,Meter,Reading,auth,history):
   entities=[]
   if request.method=='POST':
    try:
-    if request.form.get('action') in ('sync','single','update'):
-     results=sync(int(request.form['meter_id']) if request.form['action']=='single' else None, update=request.form['action']=='update')
+    if request.form.get('action','').startswith('test:'):
+     mid=int(request.form['action'].split(':')[1]);m=db.get_or_404(Meter,mid)
+     entities=states();entity=request.form.get('entity_'+str(mid),'').strip()
+     value=measure(m,next((e for e in entities if e['entity_id']==entity),None))
+     flash(f'{m.name}: Test erfolgreich: {value} {m.unit} (nicht gespeichert)')
+    elif request.form.get('action') in ('sync','update') or request.form.get('action','').startswith('single:'):
+     action=request.form['action']; only=int(action.split(':')[1]) if action.startswith('single:') else None
+     results=sync(only, update=action!='sync', manual=True)
      flash(' · '.join(f'{name}: {result}' for name,result in results) or 'Keine Zähler ausgewählt')
     elif request.form.get('action')=='save_all':
      for m in Meter.query.filter_by(archived=False).with_for_update().all():
@@ -79,10 +93,10 @@ def register(app,db,Meter,Reading,auth,history):
     app.logger.exception('HA-Aktion fehlgeschlagen')
     if isinstance(exc,requests.HTTPError): flash(f'HA HTTP-Fehler: {exc.response.status_code}')
     elif isinstance(exc,requests.RequestException): flash('HA-Verbindung fehlgeschlagen: URL, Netzwerk und TLS prüfen')
-    elif isinstance(exc,ValueError) and str(exc).startswith('HA_URL'): flash(str(exc))
+    elif isinstance(exc,ValueError): flash(str(exc))
     else: flash(f'HA-Aktion fehlgeschlagen ({type(exc).__name__}). Details im Container-Log.')
   if not entities:
    try: entities=states()
-   except Exception: pass
-  return render_template('integration.html',meters=Meter.query.filter_by(archived=False).order_by(Meter.name).all(),config=config,kind=kind,roles=ROLES,entities=entities,live={e['entity_id']:e for e in entities},history=history,measure=measure,preview=preview)
+   except Exception as exc: app.logger.warning("HA-Livewerte nicht verfügbar: %s",type(exc).__name__)
+  return render_template('integration.html',meters=Meter.query.filter_by(archived=False).order_by(Meter.name).all(),config=config,kind=kind,roles=ROLES,entities=entities,live={e['entity_id']:e for e in entities},history=history,measure=measure,preview=preview,diagnostic=diagnostic)
  return kind
