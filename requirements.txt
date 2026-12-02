@@ -9,3 +9,5 @@ pyotp==2.9.0
 qrcode[pil]==8.2
 cryptography>=44,<48
 
+websocket-client==1.9.0
+tzdata>=2025.2
