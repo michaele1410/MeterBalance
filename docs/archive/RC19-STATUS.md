@@ -1,0 +1,2 @@
+# RC19
+Witterungsbereinigter Vorjahresvergleich auf gemeinsamen Kalendertagen, mindestens 30 Vergleichstage und gültiges aktuelles Heizgradmodell. Aktueller Verbrauch auf Vorjahreswitterung umgerechnet. Keine unabhängige Modellvalidierung. Keine Schemaänderung. 95 Unit-Tests, Python- und Jinja-Syntax geprüft; PostgreSQL, Browser und ARM64 nicht geprüft. Weitere offene Punkte: Abrechnungsvergleich, individuelle Abrechnungsperioden, Anhänge, Audit, HA-Status, Bilanzintegration und Datenqualität.

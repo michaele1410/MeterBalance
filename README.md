@@ -3,14 +3,14 @@
 **Selbst gehostete Zählerverwaltung, Verbrauchsanalyse und Energiekostenübersicht für Privathaushalte.**
 
 [![Docker Build](https://github.com/michaele1410/MeterBalance/actions/workflows/docker.yml/badge.svg)](https://github.com/michaele1410/MeterBalance/actions/workflows/docker.yml)
-![Version](https://img.shields.io/badge/version-v0.3.0--beta.1--rc2-orange)
+![Version](https://img.shields.io/badge/version-v0.3.0--beta.1-orange)
 ![Python](https://img.shields.io/badge/Python-3.12-blue)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-blue)
 ![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-blue)
 
 MeterBalance ersetzt die manuelle Verwaltung von Zählerständen in Tabellenkalkulationen durch eine zentrale Webanwendung. Strom, Wasser, Fernwärme, Photovoltaik und Batteriespeicher lassen sich gemeinsam auswerten. Historische Tarife, Abschläge und Zählerwechsel ermöglichen eine nachvollziehbare Kostenübersicht. Home Assistant kann Messwerte automatisch liefern, ist aber keine Voraussetzung für manuelle Ablesungen.
 
-> **Status:** Release Candidate `v0.3.0-beta.1-rc9`. Die Anwendung befindet sich vor der endgültigen Beta-Freigabe. Die vorgesehenen PostgreSQL-, Browser- und ARM64-Integrationstests müssen noch erfolgreich ausgeführt und der Betrieb auf dem Zielsystem abgenommen werden. Siehe [RELEASE-CHECK.md](RELEASE-CHECK.md).
+> **Version:** `v0.3.0-beta.1`. Build- und Abnahmestand stehen in [RELEASE-CHECK.md](RELEASE-CHECK.md).
 
 ## Inhaltsverzeichnis
 
@@ -58,7 +58,7 @@ Die Oberfläche ist deutschsprachig, für Desktop und Smartphone ausgelegt und u
 - HTTPS über einen Reverse Proxy für den regulären Betrieb.
 - Optional: Home Assistant und SMTP-Server.
 
-Der Workflow ist für `linux/amd64` und `linux/arm64` konfiguriert. Native ARM64-Abnahme steht für diesen Release Candidate noch aus.
+Der Workflow ist für `linux/amd64` und `linux/arm64` konfiguriert. Native ARM64-Abnahme steht für diese Version noch aus.
 
 ### Portainer
 
@@ -98,7 +98,7 @@ docker compose -f portainer-stack.yml up -d
 docker compose -f portainer-stack.yml -f scheduler-compose.yml up -d
 ```
 
-Die Beispiele setzen voraus, dass das im Stack referenzierte RC1-Image erfolgreich veröffentlicht wurde. Falls es noch nicht verfügbar ist, zunächst den GitHub-Workflow ausführen oder das Image lokal bauen.
+Die Beispiele setzen voraus, dass das im Stack referenzierte Image erfolgreich veröffentlicht wurde. Falls es noch nicht verfügbar ist, zunächst den GitHub-Workflow ausführen oder das Image lokal bauen.
 
 ### Architektur
 
@@ -248,8 +248,8 @@ Der Scheduler versendet monatliche Erinnerungen sowie optional Erinnerungen an d
 
 ## Import und Export
 
-- **Import:** Excel-Dateien im projektspezifischen Layout mit Arbeitsblättern `2026` und/oder `OLD`. Kein universeller Excel-Importer. Vorschau, Zählernummern, Einheiten und Wechsel vor Bestätigung prüfen. Historische Nummern können Platzhalter sein; aggregierte Jahresübersichten werden nicht importiert.
-- **CSV / Excel:** Export der Ablesungen für eigene Analysen. Kein vollständiger Datenbankexport.
+- **Import:** XLSX mit dem Blatt `Ablesungen` oder semikolongetrennte UTF-8-CSV. Die Vorlage ist unter **Import** verfügbar. Datum als ISO-Wert oder Excel-Datum und Zählernummer als Text angeben. Die Vorschau zeigt Werte und Wechsel vor dem Bestätigen. Der Import kann vorhandene Einträge anhand von Zähler, Datum und Nummer überspringen oder ersetzen.
+- **CSV / Excel:** Beide Formate exportieren Ablesungen. CSV setzt bei potenziell als Formel interpretierten Textfeldern ein führendes Apostroph. Für unveränderte Textwerte beim Rückimport XLSX verwenden.
 - **PNG:** Export unterstützter Verbrauchsdiagramme.
 - **Anhänge:** Unter System Dateien zu Zählern und Verträgen hochladen (maximal 5 MiB je Datei).
 
@@ -299,13 +299,13 @@ Beispielantwort (fiktive Daten):
 5. Image-Tag in Web- und Scheduler-Dienst gemeinsam ändern und Stack aktualisieren.
 6. Anmeldung, Zählerstände, Tarife, HA-Ablesung, Auswertungen und Sicherung kontrollieren.
 
-Aktueller Kandidat:
+Image-Tag der Zielversion
 
 ```yaml
-image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc9
+image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1
 ```
 
-Gegenüber dev21 sind keine neuen Pflichtvariablen oder Schemaänderungen vorgesehen. Die Initialisierung legt fehlende Tabellen an und führt die vorhandenen Tarifmigrationen aus. Das bestehende Datenbankvolume, den Stack-Namen und `SECRET_KEY` beibehalten. Bei einem Rückwechsel beachten, dass ältere Versionen möglicherweise nicht mit neueren Datenbankschemata kompatibel sind; bei Bedarf den passenden gesicherten Dump wiederherstellen.
+Für ein Upgrade von RC31 sind keine neuen Pflichtvariablen erforderlich. `init-db` führt die Schema- und Tarifmigrationen in einer Transaktion aus und legt fehlende Tabellen an. Das bestehende Datenbankvolume, den Stack-Namen und `SECRET_KEY` beibehalten. Bei einem Rückwechsel beachten, dass ältere Versionen möglicherweise nicht mit neueren Datenbankschemata kompatibel sind; bei Bedarf den passenden gesicherten Dump wiederherstellen.
 
 ## Sicherheit
 
@@ -340,17 +340,19 @@ Technik: Python 3.12, Flask, SQLAlchemy, PostgreSQL, Gunicorn, Jinja, lokales Ja
 
 | Datei / Verzeichnis | Aufgabe |
 | --- | --- |
-| `app.py` | Anwendung, Datenmodelle, Ablesungen, Import/Export und API |
+| `app.py` und `*_routes.py` | Flask-Konfiguration, Registrierung und HTTP-Routen |
+| `models.py`, `migrations.py` | Tabellenmodelle und PostgreSQL-Initialisierung |
+| `reading_rules.py`, `readings.py` | Zählerkontinuität, Einheitenumrechnung und manuelle Ablesung |
 | `extensions.py`, `tariffs.py`, `price_units.py` | Verträge, Tarife und Kostenberechnung |
 | `energy.py`, `dashboard.py`, `ranges.py`, `forecasting.py` | Energie- und Verbrauchsauswertungen, Zeiträume und Prognosen |
 | `integration.py`, `scheduler.py` | Home Assistant und zeitgesteuerte Ausführung |
 | `extras.py`, `backup.py` | Anhänge, SMTP, Sicherung und Wiederherstellung |
-| `historical.py` | Import historischer Excel-Daten |
+| `universal.py`, `historical.py` | Aktuelles XLSX-/CSV-Format und Hilfsfunktionen für frühere Excel-Layouts |
 | `templates/`, `static/` | Weboberfläche und Diagramme |
 | `tests/`, `scripts/` | Unit-, Integrations- und Browserprüfungen |
 | `.github/workflows/docker.yml` | CI und Multiarch-Image-Veröffentlichung |
 
-Lokale Entwicklung mit separater PostgreSQL-Testdatenbank:
+Lokale Entwicklung mit frischer, separater PostgreSQL-Testdatenbank. Die Integrationsskripte verändern Testdaten und Tabellen.
 
 ```bash
 python -m venv .venv
@@ -362,63 +364,25 @@ export ADMIN_PASSWORD='EIGENES_TESTPASSWORT'
 export COOKIE_SECURE=false
 python -m unittest discover -s tests
 flask --app app init-db
+PYTHONPATH=. python scripts/smoke.py
+PYTHONPATH=. python scripts/postgres_regression.py
 flask --app app run
 ```
 
 Nur für lokale Entwicklung; produktiv Gunicorn und HTTPS einsetzen. Alternativ lokal ein Image bauen:
 
 ```bash
-docker build -t ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc9 .
+docker build -t ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1 .
 ```
 
 ### CI/CD und Prüfstatus
 
 Der Workflow wird durch Tags `v*` oder manuell ausgelöst. Er sieht Unit-Tests, wiederholte PostgreSQL-Initialisierung, Smoke-Tests, Chromium-Browserprüfungen mit Playwright und ARM64-Smoke-Tests unter QEMU vor. Erst danach wird das Multiarch-Image mit dem GitHub-Token in GHCR veröffentlicht.
 
-Für RC2 dokumentiert [RELEASE-CHECK.md](RELEASE-CHECK.md) 51 erfolgreiche lokale Unit-Tests und Syntaxprüfungen. Die tatsächlichen CI-Läufe, visuelle Abnahme und native ARM64-Prüfung sind noch nicht bestätigt. Ein QEMU-Test ersetzt keine native Abnahme.
+Die lokalen Ergebnisse und den Stand der Freigabe dokumentiert [RELEASE-CHECK.md](RELEASE-CHECK.md). Ältere Entwicklungsnotizen liegen in [docs/archive](docs/archive).
 
 Fehlerberichte bitte über [GitHub Issues](https://github.com/michaele1410/MeterBalance/issues) mit Version, Architektur, reproduzierbaren Schritten und bereinigten Logs melden. Keine Geheimnisse oder privaten Messdaten veröffentlichen.
 
 ## Lizenz
 
 Im vorliegenden Quellstand ist keine Lizenzdatei enthalten. Eine ausdrückliche Lizenzierung muss durch den Repository-Inhaber erfolgen. Bis dahin wird keine Open-Source-Lizenz zugesichert.
-
-### Änderungen in RC2
-
-- Messwerte werden vor der Prüfung auf sechs Dezimalstellen gerundet (Datenbankgenauigkeit). Anzeige-Nachkommastellen bleiben unabhängig.
-- Manuelle HA-Abfragen nutzen gespeicherte Entitäten unabhängig vom Automatik-Häkchen; Einzelabfrage je Zähler möglich. Erst Zuordnungen speichern.
-- Bilanz zeigt fehlende Rollen, Messtage und Einzelenergien; unter Bilanz können AC- und Solar-Voraussetzungen gespeichert werden. Gespeicherte Einstellungen haben Vorrang vor den optionalen ENVs.
-- Keine neuen verpflichtenden ENVs. `init-db` legt die zusätzliche Einstellungstabelle an; ältere JSON-Sicherungen bleiben importierbar.
-
-### rc3 – Datenverwaltung und universeller Import
-
-Unter Datenverwaltung können Ablesungen nach Zähler, Datum und Quelle gelöscht oder von Wh/kWh/MWh in die konfigurierte Einheit umgerechnet werden. Vorher JSON-Sicherung erstellen. Vollständiges Löschen eines Zählers entfernt auch seine Verträge und Anhänge. Der Import erwartet das Blatt `Ablesungen` bzw. UTF-8-CSV mit Semikolon und den Spalten Datum, Zähler, Zählernummer, Zählerstand, Einheit, Zählerwechsel, Bemerkung. Nummern als Text; Datum ISO oder Excel-Datum; Wechsel Ja/Nein. Vorhandene Datensätze werden anhand Datum und Nummer erkannt. Export verwendet dasselbe Format; Quelle wird beim Import als excel gespeichert. Für Fernwärme zuerst den Zielzähler in kWh anlegen. Keine neuen ENVs.
-
-### rc4 – Historische HA-Ablesungen
-Unter Home Assistant → Historische HA-Daten importieren: Zeitraum, Intervall und gespeicherte Entitäten auswählen. Die WebSocket-API nutzt HA_URL und HA_TOKEN, keine neuen Pflichtvariablen. Stündliche Langzeitstatistik `state` zur Tagesgrenze, bei Temperatur `mean` der letzten Stunde. Keine Verwendung von `sum` als Zählerstand. Vorschau ist 30 Minuten gültig, Änderungen seit Vorschau verhindern den Import. Nur HA-Historie kann optional ersetzt werden. Bekannte Zählerwechsel und abweichende Nummern werden konservativ blockiert; fehlende Historie wird nicht rekonstruiert. Maximal fünf Jahre je Anfrage; bei Timeout kürzere Zeiträume verwenden. Keine Schemaänderung.
-
-### rc5 – HA-Statistikeinheiten
-
-Statistikeinheiten aus aktuellen und älteren Metadatenfeldern werden unterstützt. Fehlende Einheiten werden nicht geraten; die Vorschau zeigt empfangene und erwartete Einheiten sowie die Anzahl der Statistikstunden und passenden Zeitgrenzen. Keine neuen ENVs.
-
-### RC6 – Historienvorschau
-
-Ausklappbare Vorschau pro Zähler mit verfügbarem Zeitraum, fehlenden Terminen und Konfliktvergleich. Temperatur optional als vollständiges lokales Tagesmittel (23/24/25 Stunden); unvollständige Tage werden ausgelassen. Bei Wochen-/Monatsintervall wird nur der ausgewählte Stichtag gemittelt. Die Strombilanz-Vorprüfung zählt gemeinsame Ablesedaten, nicht gültige Verbrauchsintervalle. Der Abruf zeigt einen unbestimmten Ladeindikator. Keine neuen Umgebungsvariablen oder Datenbankmigrationen.
-
-### RC7
-Kosten unterscheiden Tage vor Vertragsbeginn, außerhalb eines Vertrags und fehlende Bewertungen. Die Prognose kann ab Vertragsbeginn bzw. gewähltem Zeitraum bis zum Ende innerhalb des aktuellen Kalenderjahrs laufen, sofern mindestens 30 zusammenhängende bewertete Tage vorhanden sind. Keine automatische Prognose über Kalenderjahresgrenzen. Summen sind Teilbeträge. Die Energiebilanz zeigt erste und letzte gemeinsame Verbrauchstage. Eintagesintervalle und über mehrere Tage verteilte Mengen werden getrennt ausgewiesen. Wärme/Klima zeigt gemeinsame Tage und Heizgradtage (20/15); keine witterungsabhängige Prognose. Keine neuen ENVs oder Datenbankmigrationen.
-
-### RC8: Abrechnungszeitraum und Wärmeprognose
-
-Unter Bilanz & Kosten kann ein individueller Zeitraum über den Jahreswechsel gewählt werden. Auswertungen übernehmen den gewählten Zeitraum beim Wechsel zur Bilanz. Prognosen benötigen mindestens 30 zusammenhängende bewertete Tage ab Zeitraum- bzw. Vertragsbeginn und gültige zukünftige Tarife. Monatswerte sind nach Jahr und Monat getrennt.
-
-Die Wärmeprognose nutzt bei genau einem Celsius-Temperaturzähler ein einfaches Heizgradmodell (20 °C Raumtemperatur, 15 °C Heizgrenze). Mindestens zehn warme und zwanzig kalte gemeinsame Tage sind erforderlich. Für zukünftige Tage dienen vorhandene Temperaturen des Vorjahres als Näherung, keine Wettervorhersage. Bei fehlenden Temperaturen oder ungeeignetem Modell wird auf die bisherige saisonale bzw. lineare Methode zurückgegriffen. Temperaturmessungen sollten Tagesmittel sein. Keine neuen ENVs oder Datenbankmigrationen.
-
-### RC9 – Navigation und Auswertungen
-Startseite ist die Auswertung; vier Hauptmenüpunkte und vier Analysebereiche. Einstellungen bündeln bestehende Verwaltungsseiten. Tages- und Wochenauflösung für Verbrauch; Soll-Abschlagsvergleich bei vollständiger Prognose; Wärme-Modellvoraussetzungen sichtbar. Bestehende URLs bleiben erreichbar. Keine Datenmigration. Weitere UX-Wünsche (u.a. Auditlog, automatische Backups, Einzugs-/Abrechnungszeiträume und vollständige Modellvisualisierung) sind noch offen.
-
-### RC10
-Wärme & Klima zeigt Modellparameter, warme/kalte Tage und gemeinsame tägliche Wärme-/Temperaturdiagramme. Finanzen zeigt den rechnerischen monatlichen Durchschnittsabschlag bei vollständigen Kalendermonaten und vorhandener Prognose. Auswertungszeitraum und Auflösung werden in der Sitzung gespeichert. Keine Schemaänderung.
-
-### RC11 – CI-Korrektur
-Der Smoke-Test prüft die beabsichtigte Weiterleitung von `/` nach `/analytics` und den erfolgreichen Aufruf der Zielseite. Die Einstellungsseite wird ebenfalls geprüft. GitHub Actions für Checkout, Python und Artefakte wurden aktualisiert. Keine neuen ENVs oder Datenbankmigrationen.

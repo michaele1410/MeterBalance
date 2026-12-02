@@ -1,5 +1,7 @@
-{% extends 'base.html' %}{% block body %}
-<style>.ha-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px}.ha-grid article{margin:0}.ha-grid input:not([type=checkbox]),.ha-grid select{width:100%;margin:4px 0 12px}.ha-grid label{font-weight:500}.ha-grid small{overflow-wrap:anywhere;display:block;min-height:3em}.ha-grid article{height:100%;box-sizing:border-box}.ha-grid{align-items:stretch}.ha-grid h2{margin-top:0}</style>
+{% extends 'base.html' %}
+{% block styles %}<link rel="stylesheet" href="{{url_for('static',filename='integration.css')}}">{% endblock %}
+{% block body %}
+
 <h1>Home Assistant und Zählerrollen</h1><p><a class="button" href="/integration/history">Historische HA-Daten importieren</a></p><p>{{ 'Entitäten verfügbar: ' ~ entities|length if entities else 'Keine Entitäten geladen – Verbindung prüfen.' }} Automatische Ablesung über optionalen Scheduler oder ha-sync. Manuelle Ablesung nutzt alle gespeicherten Entitäten, unabhängig vom Automatik-Häkchen. Einzelabfrage verwendet die gespeicherte Zuordnung.</p>
 <article><h2>Synchronisationsstatus</h2><p>{{ 'Live-Verbindung verfügbar' if entities else 'Keine Live-Entitäten verfügbar' }}</p>
 {% if runs %}{% set latest,details=runs[0] %}<p>Letzter Lauf: {{latest.started[:19]|replace('T',' ')}} UTC · {{latest.origin}} · {{'Verbindungs- oder Laufzeitfehler' if latest.failed else 'Abgeschlossen'}}</p>

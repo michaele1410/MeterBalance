@@ -1,0 +1,28 @@
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+.fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fields input {
+  width: 100%;
+  margin: 0;
+  max-width: 100%;
+}
+.contract {
+  border: 1px solid #aab8c555;
+  padding: 16px;
+  border-radius: 10px;
+  margin: 12px 0;
+}
+.muted {
+  opacity: 0.75;
+}
+.tabs a {
+  display: inline-block;
+  margin: 5px 12px 5px 0;
+}
