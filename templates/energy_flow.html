@@ -1,6 +1,6 @@
 {% set e=financial.energy_overview %}
 <article class="dash-card energy-flow">
-<div class="dash-category">ENERGIEBILANZ</div><h2>Dein Haus im Energieüberblick</h2><p class="dash-note">{{e.days}} gemeinsame Messtage · {{start|datum}} – {{end|datum}} · Energiemengen, keine Live-Leistung</p>
+<div class="dash-category">ENERGIEBILANZ</div><h2>Dein Haus im Energieüberblick</h2><p class="dash-note">{{e.days}} gemeinsame Messtage · {{financial.common_start|datum}} – {{financial.common_end|datum}} (erste/letzte abgedeckte Tage; Lücken möglich) · Energiemengen, keine Live-Leistung</p>
 <svg viewBox="0 0 360 270" role="img" aria-labelledby="flow-title flow-desc" class="flow-svg">
 <title id="flow-title">Energiebilanz des Hauses</title><desc id="flow-desc">Solarerzeugung, Netzbezug, Einspeisung, Speicherladung und Entladung am gemeinsamen Bilanzpunkt. Keine gemessenen direkten Energiepfade.</desc>
 <defs><marker id="flow-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0 L6 3 L0 6" fill="context-stroke"/></marker></defs>
