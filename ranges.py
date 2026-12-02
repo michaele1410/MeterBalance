@@ -16,7 +16,10 @@ def bounds(args,year,today):
 def prior(d): return d.replace(year=d.year-1,day=min(d.day,calendar.monthrange(d.year-1,d.month)[1]))
 
 def buckets(a,b,period):
- def key(d): return (d.year,d.month if period=='month' else (d.month-1)//3+1 if period=='quarter' else 1)
+ def key(d):
+  if period=='day': return (d,1)
+  if period=='week': return (d-timedelta(days=d.weekday()),1)
+  return (d.year,d.month if period=='month' else (d.month-1)//3+1 if period=='quarter' else 1)
  keys=list(dict.fromkeys(key(a+timedelta(days=i)) for i in range((b-a).days+1)))
  return keys,key
 

@@ -92,7 +92,12 @@ def logout(): session.clear();return redirect('/login')
 @app.get('/')
 @auth
 def index():
- meters=Meter.query.filter_by(archived=False).all(); return render_template('index.html',meters=meters,history=history,usage=usage,today=date.today().isoformat())
+ return redirect('/analytics')
+@app.get('/settings')
+@auth
+def settings():
+ return render_template('settings.html')
+
 @app.post('/meter')
 @auth
 def meter():
@@ -178,12 +183,12 @@ def analytics():
  year=request.args.get('year',date.today().year,type=int)
  if not 1900<=year<=2100: year=date.today().year
  period=request.args.get('period','month')
- if period not in ('month','quarter','year'): period='month'
+ if period not in ('day','week','month','quarter','year'): period='month'
  from ranges import bounds,prior,buckets,range_profile
  start,end,range_mode=bounds(request.args,year,date.today())
  keys,_=buckets(start,end,period)
  labels=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'] if period=='month' else ['Q1','Q2','Q3','Q4'] if period=='quarter' else ['Jahr']
- labels=[f'{n:02d}/{str(y)[-2:]}' if period=='month' else f'{y} Q{n}' if period=='quarter' else str(y) for y,n in keys]
+ labels=[y.isoformat() for y,n in keys] if period in ('day','week') else [f'{n:02d}/{str(y)[-2:]}' if period=='month' else f'{y} Q{n}' if period=='quarter' else str(y) for y,n in keys]
  from energy import role
  kind=app.extensions.get('meter_kind',lambda x:role(x.name))
  cards=[]
@@ -193,8 +198,8 @@ def analytics():
   current=range_profile(rows,start,end,period,temp)
   previous=range_profile(rows,prior(start),prior(end),period,temp)
   points=[dict(label=r.day.isoformat(),value=float(r.value),reset=bool(r.reset or (i and (r.number!=rows[i-1].number or r.value<rows[i-1].value))) and not temp) for i,r in enumerate(rows) if start<=r.day<=end]
-  cards.append(dict(id=x.id,name=x.name,unit=x.unit,role=k,current=current,previous=previous,points=points,last=rows[-1].day if rows else None))
- return render_template('analytics.html',meters=meters,m=m,year=year,period=period,cards=cards,labels=labels,financial=app.extensions['balance_data'](year,start,end),start=start,end=end,range_mode=range_mode)
+  cards.append(dict(id=x.id,name=x.name,unit=x.unit,role=k,current=current,previous=previous,points=points,last=rows[-1].day if rows else None,last_value=float(rows[-1].value) if rows else None))
+ return render_template('analytics.html',meters=meters,m=m,year=year,period=period,cards=cards,labels=labels,financial=app.extensions['balance_data'](year,start,end),start=start,end=end,range_mode=range_mode,tab=request.args.get('tab','consumption') if request.args.get('tab') in ('finance','energy','weather') else 'consumption')
 
 from extensions import register
 begin_login=register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day)
