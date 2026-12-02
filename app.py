@@ -177,6 +177,8 @@ from dashboard import profile
 @app.get('/analytics')
 @auth
 def analytics():
+ if not request.args and session.get('analytics_filter'):
+  return redirect(url_for('analytics',**session['analytics_filter']))
  meters=Meter.query.order_by(Meter.archived,Meter.name).all()
  selected=request.args.get('meter',type=int)
  m=next((x for x in meters if x.id==selected),None)
@@ -186,6 +188,7 @@ def analytics():
  if period not in ('day','week','month','quarter','year'): period='month'
  from ranges import bounds,prior,buckets,range_profile
  start,end,range_mode=bounds(request.args,year,date.today())
+ session['analytics_filter']=dict(year=year,period=period,range=range_mode,**{'from':start.isoformat(),'to':end.isoformat()})
  keys,_=buckets(start,end,period)
  labels=['Jan','Feb','Mär','Apr','Mai','Jun','Jul','Aug','Sep','Okt','Nov','Dez'] if period=='month' else ['Q1','Q2','Q3','Q4'] if period=='quarter' else ['Jahr']
  labels=[y.isoformat() for y,n in keys] if period in ('day','week') else [f'{n:02d}/{str(y)[-2:]}' if period=='month' else f'{y} Q{n}' if period=='quarter' else str(y) for y,n in keys]

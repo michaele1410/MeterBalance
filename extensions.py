@@ -163,7 +163,7 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
   start=start or date(year,1,1); end=end or date(year,12,31)
   from ranges import buckets,range_profile
   keys,key=buckets(start,end,'month'); labels=[f'{m:02d}/{y}' for y,m in keys]
-  from reporting import contract_window,day_class,finance_summary,heat_weather
+  from reporting import contract_window,day_class,finance_summary,heat_weather,weather_diagnostics,monthly_recommendation
   series=[];costs=[]; meters=Meter.query.filter_by(archived=False).all(); data={m.id:dict(daily(history(m))) for m in meters}; roles={m.id:kind(m) for m in meters}
   for m in meters:
    k=roles[m.id]; rows=history(m)
@@ -217,7 +217,7 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
     forecast_advance=projected_advances(cs,adv,max(start,contract_window(cs,start.year)),end)
    from dashboard import monthly_money
    expected=max(0,(min(end,date.today()-timedelta(days=1))-start).days+1)
-   costs.append(dict(forecast_advance=forecast_advance,expected=expected,monthly=monthly_money(data[m.id],actual_costs,actual_advances,year,start,end),curve=[float(curve[y,month]) if (y,month) in curve else None for y,month in keys] if projection is not None else None,water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if actual_costs else None,missing=missing,before=before,outside=outside,forecast_start=max(start,contract_window(cs,start.year)),days=days,paid=paid if actual_advances else None,comparable_total=sum(actual_costs[d] for d in actual_advances) if actual_advances else None,income=k=='export'))
+   costs.append(dict(recommended=monthly_recommendation(projection,max(start,contract_window(cs,start.year)),end,k=="export"),forecast_advance=forecast_advance,expected=expected,monthly=monthly_money(data[m.id],actual_costs,actual_advances,year,start,end),curve=[float(curve[y,month]) if (y,month) in curve else None for y,month in keys] if projection is not None else None,water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if actual_costs else None,missing=missing,before=before,outside=outside,forecast_start=max(start,contract_window(cs,start.year)),days=days,paid=paid if actual_advances else None,comparable_total=sum(actual_costs[d] for d in actual_advances) if actual_advances else None,income=k=='export'))
   energy=[]
   factor={'Wh':Decimal('.001'),'kWh':Decimal(1),'MWh':Decimal(1000)}
   required=('import','export','pv','bkw','charge','discharge')
@@ -238,7 +238,7 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    for t in meters:
     if roles[t.id]!="temperature":continue
     pairs=heat_weather(data[h.id],{r.day:r.value for r in history(t)},start,end,date.today())
-    if pairs:weather.append(dict(heat=h.name,temp=t.name,days=len(pairs),usage=sum(x[1] for x in pairs),degree=sum(x[3] for x in pairs),mean=sum(x[2] for x in pairs)/len(pairs)))
+    if pairs:weather.append(dict(diagnostics=weather_diagnostics(pairs),points=[dict(label=x[0].isoformat(),heat=float(x[1]),temp=float(x[2])) for x in pairs],heat=h.name,temp=t.name,days=len(pairs),usage=sum(x[1] for x in pairs),degree=sum(x[3] for x in pairs),mean=sum(x[2] for x in pairs)/len(pairs)))
   return dict(summary=finance_summary(costs),weather=weather,common_start=min(common) if common else None,common_end=max(common) if common else None,year=year,labels=labels,start=start,end=end,series=series,costs=costs,energy=energy,energy_status=status,energy_partial=partial,energy_ac=ac,energy_solar=solar,energy_overview=energy_overview(energy),tariff_history=[(m.name,c,t) for m in meters for c in Contract.query.filter_by(meter_id=m.id).all() for t in Tariff.query.filter_by(contract_id=c.id).order_by(Tariff.start).all()])
  app.extensions['balance_data']=balance_data
  @app.get('/balance')
