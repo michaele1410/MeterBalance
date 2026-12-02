@@ -18,6 +18,8 @@ def main():
       try:
        try: app.extensions['scheduled_reminder'](now)
        except Exception: db.session.rollback();app.logger.exception('Erinnerung fehlgeschlagen')
+       try: app.extensions['audit_prune']()
+       except Exception: db.session.rollback();app.logger.exception('Audit-Aufbewahrung fehlgeschlagen')
        results=app.extensions['ha_sync'](); print(results,flush=True);last=now.date()
       finally: lock.execute(text('SELECT pg_advisory_unlock(721208)'))
    except Exception: app.logger.exception('Geplante Ablesung fehlgeschlagen')

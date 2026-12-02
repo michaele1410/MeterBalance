@@ -22,11 +22,14 @@ def coverage_detail(rows,start,end,today):
         else: estimated+=count
     return direct,estimated
 
-def heat_weather(heat, temperatures,start,end,today):
+def heating_degree(t,room=Decimal(20),limit=Decimal(15)):
+    return max(Decimal(0),room-t) if t<limit else Decimal(0)
+
+def heat_weather(heat, temperatures,start,end,today,room=Decimal(20),limit=Decimal(15)):
     result=[]
     for d in sorted(set(heat)&set(temperatures)):
         if start<=d<=end and d<today:
-            t=temperatures[d]; result.append((d,heat[d],t,max(Decimal(0),Decimal(20)-t) if t<15 else Decimal(0)))
+            t=temperatures[d]; result.append((d,heat[d],t,heating_degree(t,room,limit)))
     return result
 
 def finance_summary(costs):
@@ -53,7 +56,11 @@ def weather_diagnostics(pairs):
     cold=[x for x in pairs if x[3]>0]
     base=sum(x[1] for x in warm)/Decimal(len(warm)) if warm else None
     slope=(sum(x[1]-base for x in cold)/sum(x[3] for x in cold)) if base is not None and cold else None
-    return dict(warm=len(warm),cold=len(cold),base=base,slope=slope,ready=len(warm)>=10 and len(cold)>=20 and slope is not None and slope>0)
+    ready=len(warm)>=10 and len(cold)>=20 and slope is not None and slope>0
+    rmse=None
+    if ready:
+        rmse=(sum((x[1]-base-slope*x[3])**2 for x in pairs)/Decimal(len(pairs))).sqrt()
+    return dict(warm=len(warm),cold=len(cold),base=base,slope=slope,ready=ready,rmse=rmse)
 
 
 def monthly_recommendation(projection,start,end,income=False):
@@ -62,3 +69,21 @@ def monthly_recommendation(projection,start,end,income=False):
     if end.day!=calendar.monthrange(end.year,end.month)[1]: return None
     months=(end.year-start.year)*12+end.month-start.month+1
     return projection/Decimal(months) if months>=1 else None
+
+
+def normalized_weather_comparison(pairs, previous_heat, previous_temperatures, today, room=Decimal(20), limit=Decimal(15)):
+    """Compare matched calendar days using one fitted baseline and common weather."""
+    matched=[]
+    for d,usage,temp,degree in pairs:
+        try: p=d.replace(year=d.year-1)
+        except ValueError: continue  # leap day has no equivalent
+        if p>=today or p not in previous_heat or p not in previous_temperatures: continue
+        matched.append((usage,degree,previous_heat[p],heating_degree(previous_temperatures[p],room,limit)))
+    result=dict(days=len(matched),eligible=len(pairs),ready=False)
+    model=weather_diagnostics(pairs)
+    if len(matched)<30 or not model['ready']: return result
+    current=sum(x[0] for x in matched); previous=sum(x[2] for x in matched)
+    current_degree=sum(x[1] for x in matched); previous_degree=sum(x[3] for x in matched)
+    normalized=current+model['slope']*(previous_degree-current_degree)
+    if normalized<0: return result
+    return dict(result,ready=True,current=current,previous=previous,current_degree=current_degree,previous_degree=previous_degree,normalized=normalized,change=(normalized-previous)*100/previous if previous>0 else None)

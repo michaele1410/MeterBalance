@@ -1,10 +1,10 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from flask import request,render_template,flash,redirect
 from itsdangerous import URLSafeTimedSerializer
 from ha_history import fetch,samples,plan,SOURCE,convert_statistic,expected_dates
 
-def register(app,db,Meter,Reading,auth,history,kind):
+def register(app,db,Meter,Reading,auth,history,kind,record):
  @app.route('/integration/history',methods=['GET','POST'])
  @auth
  def ha_history():
@@ -14,8 +14,15 @@ def register(app,db,Meter,Reading,auth,history,kind):
   signer=URLSafeTimedSerializer(app.secret_key,salt='ha-history-rc6')
   def snapshot(m):
    return [m.entity,m.unit,m.number,kind(m),[[r.id,str(r.day),str(r.value),r.number,r.source,bool(r.reset)] for r in history(m)]]
+  committing=request.method=='POST' and request.form.get('action')=='commit'
+  started=datetime.now(timezone.utc).isoformat(); results=[]
+  def log_run(failed=False):
+   try: record(started,'Historienimport',results if not failed else [],failed)
+   except Exception: db.session.rollback();app.logger.exception('HA-Historienstatus konnte nicht gespeichert werden')
   try:
    if request.method=='POST' and request.form.get('action')=='commit':
+    from audit import set_origin
+    set_origin(db.session.connection(),'HA: Historienimport')
     payload=signer.loads(request.form['token'],max_age=1800)
     for item in sorted(payload,key=lambda x:x['id']):
      m=db.session.get(Meter,item['id']);
@@ -26,7 +33,8 @@ def register(app,db,Meter,Reading,auth,history,kind):
       if rid is not None: db.session.get(Reading,rid).value=Decimal(v)
       else: db.session.add(Reading(meter_id=m.id,day=date.fromisoformat(d),value=Decimal(v),number=m.number,source=SOURCE,reset=False))
       count+=1
-    db.session.commit();flash(f'{count} historische Ablesungen gespeichert');return redirect('/integration/history')
+     results.append((m.name,'Gespeichert' if item['rows'] else 'Übersprungen'))
+    db.session.commit();log_run();flash(f'{count} historische Ablesungen gespeichert');return redirect('/integration/history')
    if request.method=='POST':
     start=date.fromisoformat(request.form['start']);end=date.fromisoformat(request.form['end']);period=request.form['period'];replace='replace' in request.form
     temperature_mode=request.form.get('temperature_mode','boundary')
@@ -55,7 +63,9 @@ def register(app,db,Meter,Reading,auth,history,kind):
      except (ValueError,ArithmeticError) as e: messages.append(f'{m.name}: {e}'); summary["error"]=str(e)
     token=signer.dumps(payload)
   except Exception as e:
-   db.session.rollback();app.logger.warning('HA-Historie fehlgeschlagen: %s',type(e).__name__);flash(str(e) if isinstance(e,ValueError) else 'Historienabfrage fehlgeschlagen oder Vorschau abgelaufen. HA-Verbindung prüfen.');preview=None
+   db.session.rollback()
+   if committing: log_run(True)
+   app.logger.warning('HA-Historie fehlgeschlagen: %s',type(e).__name__);flash(str(e) if isinstance(e,ValueError) else 'Historienabfrage fehlgeschlagen oder Vorschau abgelaufen. HA-Verbindung prüfen.');preview=None
   roles=("pv","bkw","charge","discharge","import","export")
   common=set.intersection(*(set.intersection(*energy_dates[k]) for k in roles)) if all(k in energy_dates for k in roles) else set()
   common={d for d in common if start<=d<=end}

@@ -1,6 +1,8 @@
 from reading_values import reading_value
 import os, requests
-from datetime import date
+from datetime import date, datetime, timezone
+from ha_status import counts, outcome
+import json
 from decimal import Decimal
 from flask import request,render_template,redirect,flash
 from energy import ROLES,role
@@ -10,7 +12,21 @@ def register(app,db,Meter,Reading,auth,history):
   meter_id=db.Column(db.Integer,db.ForeignKey('meter.id'),primary_key=True)
   role=db.Column(db.String(30),nullable=False); automatic=db.Column(db.Boolean,default=False)
   places=db.Column(db.Integer,default=3)
+ class HaSyncRun(db.Model):
+  id=db.Column(db.Integer,primary_key=True)
+  started=db.Column(db.String(40),nullable=False)
+  origin=db.Column(db.String(20),nullable=False)
+  details=db.Column(db.Text,nullable=False)
+  failed=db.Column(db.Boolean,nullable=False,default=False)
+ def record(started,origin,results,failed=False):
+  # Store only fixed outcome labels, never remote exception messages or tokens.
+  db.session.add(HaSyncRun(started=started,origin=origin,details=json.dumps([(name,outcome(message)) for name,message in results],ensure_ascii=False),failed=failed))
+  db.session.commit()
+  old=db.session.query(HaSyncRun.id).order_by(HaSyncRun.id.desc()).offset(200).all()
+  if old:
+   HaSyncRun.query.filter(HaSyncRun.id.in_([r[0] for r in old])).delete(synchronize_session=False);db.session.commit()
  def config(m): return db.session.get(Config,m.id)
+ app.extensions["ha_config"]=config
  def kind(m): return config(m).role if config(m) else role(m.name)
  def states():
   base=os.getenv('HA_URL','').strip(); token=os.getenv('HA_TOKEN','').strip()
@@ -27,17 +43,19 @@ def register(app,db,Meter,Reading,auth,history):
    v=v*units[u]/units[m.unit]
   if not v.is_finite() or (v<0 and kind(m)!='temperature'): raise ValueError('Ungültiger Messwert')
   return reading_value(v,kind(m)=='temperature')
- def sync(only=None, update=False, manual=False):
+ def perform_sync(only=None, update=False, manual=False, origin="Automatisch"):
+  from audit import set_origin
   ss={s['entity_id']:s for s in states()}; results=[]
   for m in Meter.query.filter_by(archived=False).order_by(Meter.name):
    c=config(m)
    if only is not None and m.id!=only: continue
    if only is None and (not m.entity if manual else (not c or not c.automatic)):continue
    try:
+    set_origin(db.session.connection(), "HA: "+origin)
     db.session.refresh(m,with_for_update=True)
     rows=history(m);d=date.today()
     existing=next((r for r in rows if r.day==d),None)
-    if existing and (not update or existing.source!='HA' or existing.reset): results.append((m.name,'Übersprungen: heute bereits erfasst'));continue
+    if existing and (not update or existing.source!='HA' or existing.reset): results.append((m.name,'Übersprungen: heute bereits erfasst'));db.session.rollback();continue
     v=measure(m,ss.get(m.entity))
     if rows and rows[-1].day>d: raise ValueError('Letzte Ablesung liegt in der Zukunft')
     prev=next((r for r in reversed(rows) if r.day<d),None)
@@ -54,9 +72,20 @@ def register(app,db,Meter,Reading,auth,history):
     db.session.rollback();app.logger.exception('HA-Ablesung fehlgeschlagen: %s',m.name)
     results.append((m.name,'Fehler: '+(str(exc) if isinstance(exc,ValueError) else type(exc).__name__)))
   return results
+ def sync(only=None, update=False, manual=False, origin=None):
+  started=datetime.now(timezone.utc).isoformat(); origin=origin or ('Manuell' if manual else 'Automatisch')
+  try: results=perform_sync(only,update,manual,origin)
+  except Exception:
+   db.session.rollback()
+   try: record(started,origin,[],True)
+   except Exception: db.session.rollback();app.logger.exception('HA-Status konnte nicht gespeichert werden')
+   raise
+  try: record(started,origin,results)
+  except Exception: db.session.rollback();app.logger.exception('HA-Status konnte nicht gespeichert werden')
+  return results
  app.extensions['ha_sync']=sync
  @app.cli.command('ha-sync')
- def cli(): print(sync())
+ def cli(): print(sync(origin="CLI"))
  def diagnostic(m,s):
   try: measure(m,s); return None
   except (ValueError,ArithmeticError) as exc: return str(exc)
@@ -98,7 +127,7 @@ def register(app,db,Meter,Reading,auth,history):
   if not entities:
    try: entities=states()
    except Exception as exc: app.logger.warning("HA-Livewerte nicht verfügbar: %s",type(exc).__name__)
-  return render_template('integration.html',meters=Meter.query.filter_by(archived=False).order_by(Meter.name).all(),config=config,kind=kind,roles=ROLES,entities=entities,live={e['entity_id']:e for e in entities},history=history,measure=measure,preview=preview,diagnostic=diagnostic)
+  return render_template('integration.html',runs=[(r,json.loads(r.details)) for r in HaSyncRun.query.order_by(HaSyncRun.id.desc()).limit(30).all()],counts=counts,meters=Meter.query.filter_by(archived=False).order_by(Meter.name).all(),config=config,kind=kind,roles=ROLES,entities=entities,live={e['entity_id']:e for e in entities},history=history,measure=measure,preview=preview,diagnostic=diagnostic)
  from ha_history_route import register as register_history
- register_history(app,db,Meter,Reading,auth,history,kind)
+ register_history(app,db,Meter,Reading,auth,history,kind,record)
  return kind

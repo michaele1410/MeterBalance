@@ -1,0 +1,1 @@
+Recurring annual billing periods per meter and common all-meter period, persisted in preferences. Start year selected in analytics; Feb 29 clamped to Feb 28 in non-leap years. No schema change. Remaining: HA status, full balance integration, quality refinements, audit actor/retention, invoice editing and runtime tests. No PostgreSQL/browser/ARM64 runtime verification.

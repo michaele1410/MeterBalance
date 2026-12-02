@@ -4,3 +4,8 @@
 .energy-flow{margin:16px 0}.flow-svg{display:block;width:100%;max-width:680px;margin:12px auto}.flow-node rect{fill:var(--panel,#fff);stroke:var(--edge);stroke-width:1.2}.energy-flow .finance-metrics{max-width:800px;margin-inline:auto}
 
 .finance-grid{align-items:start}.finance-grid .dash-card{min-height:0}
+
+.group-title{margin:24px 0 10px}.finance-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr))}.table-view .dash-card canvas,.table-view .dash-card .dash-legend,.table-view .chart-expand{display:none}.chart-expanded{grid-column:1/-1}.chart-expanded .dash-chart{height:380px}.chart-expand{font-size:.75rem;padding:4px 8px;margin:0 0 8px}.dash-card table{font-size:.85rem}.dash-card details{overflow:auto}.meter-panel[hidden]{display:none!important}
+
+canvas.dash-chart:fullscreen{width:100vw;height:100vh;margin:0;background:#fff}
+.chart-zoom{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}.chart-zoom span{font-size:.75rem}.chart-zoom button:disabled{opacity:.45}.table-view .chart-zoom{display:none}

@@ -1,4 +1,4 @@
-{% for name, raw in tariff_history|groupby('0') %}{% set entries=raw|rejectattr('2.rate','none')|sort(attribute='2.start')|list %}{% if entries %}
+{% for name, raw in tariff_history|groupby('0') %}{% set entries=raw|rejectattr('2.rate','none')|sort(attribute='2.start')|list %}{% if entries|length == 1 %}<p><strong>{{name}}</strong> · {{entries[0][2].rate|de(6)}} € je Tarifeinheit · gültig ab {{entries[0][2].start|datum}}</p>{% elif entries %}
 <details><summary>{{name}} – Arbeitspreis im Zeitverlauf</summary><svg viewBox="0 0 640 220" role="img" aria-label="Historische Arbeitspreise" style="width:100%;max-width:800px;color:inherit" xmlns="http://www.w3.org/2000/svg">
 {% set vals=entries|map(attribute='2.rate')|list %}{% set top=([0.000001]+vals)|max %}{% set first=entries[0][2].start %}{% set last=entries[-1][2].start %}{% set span=[1,(last-first).days]|max %}
 <path d="M55 20 V170 H605" fill="none" stroke="currentColor"/>

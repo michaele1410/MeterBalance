@@ -1,0 +1,2 @@
+# RC18
+Zeitachsen-Zoom für Auswertungsdiagramme (außer Regressionsstreudiagramm): vergrößern, verkleinern, Zeitfenster verschieben, zurücksetzen. Datenreihen und Beschriftungen werden gemeinsam ausgeschnitten; Tabellen bleiben vollständig. Keine Datenbankänderung. Zoom nicht persistent, kein Zoom in separater Historienansicht. Browser-, PostgreSQL- und ARM64-Laufzeit nicht geprüft. Weitere offene Punkte siehe RC17-STATUS.md.

@@ -21,8 +21,11 @@ with app.app_context():
    assert root.status_code==302 and root.headers.get('Location')=='/analytics', (root.status_code,root.headers.get('Location'))
    landing=client.get('/',follow_redirects=True)
    assert landing.status_code==200 and landing.request.path=='/analytics', (landing.status_code,landing.request.path)
-   for path in ['/batch','/manage','/settings','/analytics?range=custom&from=2024-12-30&to=2025-01-02','/balance?year=2025']:
+   for path in ['/batch','/manage','/settings','/settings/general','/settings/quality','/analytics?range=custom&from=2024-12-30&to=2025-01-02','/analytics?tab=finance&year=2025','/analytics?tab=energy&year=2025','/analytics?tab=tariffs&year=2025']:
     response=client.get(path);assert response.status_code==200,(path,response.status_code)
+   response=client.get('/balance?year=2025',follow_redirects=True)
+   assert response.status_code==200 and response.request.path=='/analytics'
+   response=client.get('/analytics?year=2025')
    assert b'CI smoke water' in response.data
    response=client.get('/backup')
    token=re.search(rb'name="csrf_token" value="([^"]+)"',response.data).group(1).decode()
