@@ -2,8 +2,7 @@ from datetime import date
 from decimal import Decimal
 from flask import request,render_template,flash,redirect
 from itsdangerous import URLSafeTimedSerializer
-from ha_history import fetch,samples,plan,SOURCE
-from universal import convert
+from ha_history import fetch,samples,plan,SOURCE,convert_statistic
 
 def register(app,db,Meter,Reading,auth,history,kind):
  @app.route('/integration/history',methods=['GET','POST'])
@@ -12,7 +11,7 @@ def register(app,db,Meter,Reading,auth,history,kind):
   today=date.today(); start=today.replace(month=1,day=1); end=today; period='day'; replace=False
   meters=Meter.query.filter_by(archived=False).filter(Meter.entity.isnot(None),Meter.entity!='').order_by(Meter.name).all()
   selected=[m.id for m in meters]; preview=None; messages=[]; count=0; token=None
-  signer=URLSafeTimedSerializer(app.secret_key,salt='ha-history-rc4')
+  signer=URLSafeTimedSerializer(app.secret_key,salt='ha-history-rc5')
   def snapshot(m):
    return [m.entity,m.unit,m.number,kind(m),[[r.id,str(r.day),str(r.value),r.number,r.source,bool(r.reset)] for r in history(m)]]
   try:
@@ -36,8 +35,9 @@ def register(app,db,Meter,Reading,auth,history,kind):
     for m in chosen:
      try:
       temp=kind(m)=='temperature'; raw=samples(data.get(m.entity,[]),start,end,period,temp)
-      if not raw: messages.append(f'{m.name}: keine passenden Statistikwerte');continue
-      values=[(d,convert(v,units.get(m.entity),m.unit)) for d,v in raw]
+      messages.append(f'{m.name}: {len(data.get(m.entity,[]))} Statistikstunden, {len(raw)} passende Zeitgrenzen; HA-Einheit: {units.get(m.entity) or "nicht geliefert"}, Zählereinheit: {m.unit}.')
+      if not raw: continue
+      values=[(d,convert_statistic(v,units.get(m.entity),m.unit)) for d,v in raw]
       result=plan(history(m),values,m.number,temp,replace); accepted=[]
       for d,v,status,r in result:
        preview.append((m.name,d,v,m.unit,status))

@@ -10,7 +10,7 @@
 
 MeterBalance ersetzt die manuelle Verwaltung von Zählerständen in Tabellenkalkulationen durch eine zentrale Webanwendung. Strom, Wasser, Fernwärme, Photovoltaik und Batteriespeicher lassen sich gemeinsam auswerten. Historische Tarife, Abschläge und Zählerwechsel ermöglichen eine nachvollziehbare Kostenübersicht. Home Assistant kann Messwerte automatisch liefern, ist aber keine Voraussetzung für manuelle Ablesungen.
 
-> **Status:** Release Candidate `v0.3.0-beta.1-rc4`. Die Anwendung befindet sich vor der endgültigen Beta-Freigabe. Die vorgesehenen PostgreSQL-, Browser- und ARM64-Integrationstests müssen noch erfolgreich ausgeführt und der Betrieb auf dem Zielsystem abgenommen werden. Siehe [RELEASE-CHECK.md](RELEASE-CHECK.md).
+> **Status:** Release Candidate `v0.3.0-beta.1-rc5`. Die Anwendung befindet sich vor der endgültigen Beta-Freigabe. Die vorgesehenen PostgreSQL-, Browser- und ARM64-Integrationstests müssen noch erfolgreich ausgeführt und der Betrieb auf dem Zielsystem abgenommen werden. Siehe [RELEASE-CHECK.md](RELEASE-CHECK.md).
 
 ## Inhaltsverzeichnis
 
@@ -302,7 +302,7 @@ Beispielantwort (fiktive Daten):
 Aktueller Kandidat:
 
 ```yaml
-image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc4
+image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc5
 ```
 
 Gegenüber dev21 sind keine neuen Pflichtvariablen oder Schemaänderungen vorgesehen. Die Initialisierung legt fehlende Tabellen an und führt die vorhandenen Tarifmigrationen aus. Das bestehende Datenbankvolume, den Stack-Namen und `SECRET_KEY` beibehalten. Bei einem Rückwechsel beachten, dass ältere Versionen möglicherweise nicht mit neueren Datenbankschemata kompatibel sind; bei Bedarf den passenden gesicherten Dump wiederherstellen.
@@ -368,7 +368,7 @@ flask --app app run
 Nur für lokale Entwicklung; produktiv Gunicorn und HTTPS einsetzen. Alternativ lokal ein Image bauen:
 
 ```bash
-docker build -t ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc4 .
+docker build -t ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc5 .
 ```
 
 ### CI/CD und Prüfstatus
@@ -396,3 +396,7 @@ Unter Datenverwaltung können Ablesungen nach Zähler, Datum und Quelle gelösch
 
 ### rc4 – Historische HA-Ablesungen
 Unter Home Assistant → Historische HA-Daten importieren: Zeitraum, Intervall und gespeicherte Entitäten auswählen. Die WebSocket-API nutzt HA_URL und HA_TOKEN, keine neuen Pflichtvariablen. Stündliche Langzeitstatistik `state` zur Tagesgrenze, bei Temperatur `mean` der letzten Stunde. Keine Verwendung von `sum` als Zählerstand. Vorschau ist 30 Minuten gültig, Änderungen seit Vorschau verhindern den Import. Nur HA-Historie kann optional ersetzt werden. Bekannte Zählerwechsel und abweichende Nummern werden konservativ blockiert; fehlende Historie wird nicht rekonstruiert. Maximal fünf Jahre je Anfrage; bei Timeout kürzere Zeiträume verwenden. Keine Schemaänderung.
+
+### rc5 – HA-Statistikeinheiten
+
+Statistikeinheiten aus aktuellen und älteren Metadatenfeldern werden unterstützt. Fehlende Einheiten werden nicht geraten; die Vorschau zeigt empfangene und erwartete Einheiten sowie die Anzahl der Statistikstunden und passenden Zeitgrenzen. Keine neuen ENVs.

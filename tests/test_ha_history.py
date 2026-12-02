@@ -20,3 +20,22 @@ class History(unittest.TestCase):
  def test_replace(self):
   d=date(2026,8,4);r=S(day=d,value=D(4),number='A',reset=False,source=SOURCE,id=1)
   self.assertEqual(plan([r],[(d,D(5))],'A',replace=True)[0][3].id,1)
+
+class StatisticUnits(unittest.TestCase):
+ def test_metadata(self):
+  from ha_history import statistic_units
+  self.assertEqual(statistic_units([dict(statistic_id='a',statistics_unit_of_measurement='Wh',unit_of_measurement='kWh'),dict(statistic_id='b',unit_of_measurement='MWh'),dict(statistic_id='c',unit='m³'),dict(statistic_id='a')]),{'a':'Wh','b':'MWh','c':'m³'})
+ def test_energy(self):
+  from ha_history import convert_statistic
+  self.assertEqual(convert_statistic(1200,'Wh','kWh'),D('1.2'))
+  self.assertEqual(convert_statistic(4.093,'MWh','kWh'),D(4093))
+ def test_water_temperature(self):
+  from ha_history import convert_statistic
+  self.assertEqual(convert_statistic(1200,'L','m³'),D('1.2'))
+  self.assertEqual(convert_statistic(3,'m3','m³'),D(3))
+  self.assertEqual(convert_statistic(32,'°F','°C'),D(0))
+ def test_missing_and_incompatible(self):
+  from ha_history import convert_statistic
+  for unit in (None,'W'):
+   with self.assertRaisesRegex(ValueError,'HA-Statistikeinheit.*Zählereinheit'):
+    convert_statistic(5,unit,'kWh')
