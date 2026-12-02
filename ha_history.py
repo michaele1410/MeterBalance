@@ -67,34 +67,60 @@ def fetch(entities,start,end):
   return units,data
  finally: ws.close()
 
-def samples(rows,start,end,period,temperature=False):
+def parse_stamp(stamp):
+ return datetime.fromtimestamp(stamp/1000,timezone.utc) if isinstance(stamp,(int,float)) else datetime.fromisoformat(stamp.replace('Z','+00:00')).astimezone(timezone.utc)
+
+def day_hours(d):
+ a=datetime.combine(d,time.min,ZONE).astimezone(timezone.utc)
+ b=datetime.combine(d+timedelta(days=1),time.min,ZONE).astimezone(timezone.utc)
+ return int((b-a).total_seconds()/3600)
+
+def expected_dates(start,end,period):
+ return [d for i in range((end-start).days+1) if (d:=start+timedelta(days=i)) and (period=='day' or period=='week' and d.weekday()==0 or period=='month' and d.day==1)]
+
+def samples(rows,start,end,period,temperature=False, temperature_mode="boundary"):
+ if temperature and temperature_mode=="daily":
+  from collections import defaultdict
+  hours=defaultdict(dict)
+  for r in rows:
+   stamp=r.get("end"); value=r.get("mean")
+   if stamp is None or value is None: continue
+   dt=parse_stamp(stamp); d=(dt-timedelta(microseconds=1)).astimezone(ZONE).date()
+   hours[d][dt]=Decimal(str(value))
+  return [(d,sum(hours[d].values())/len(hours[d])) for d in expected_dates(start,end,period) if len(hours[d])==day_hours(d)]
  # Hour ending at local midnight gives the boundary reading for that date.
  result={}
  for r in rows:
   stamp=r.get('end'); value=r.get('mean' if temperature else 'state')
   if stamp is None or value is None: continue
-  dt=datetime.fromtimestamp(stamp/1000,timezone.utc) if isinstance(stamp,(int,float)) else datetime.fromisoformat(stamp.replace('Z','+00:00'))
+  dt=parse_stamp(stamp)
   dt=dt.astimezone(ZONE); d=dt.date()
   if dt.time()!=time.min or not start<=d<=end: continue
   if period=='week' and d.weekday()!=0 or period=='month' and d.day!=1: continue
   result[d]=value
  return sorted(result.items())
 
-def plan(existing,candidates,number,temperature=False,replace=False):
+def plan(existing,candidates,number,temperature=False,replace=False,diagnostics=None):
  # Never infer a historic meter number across a known change or before a known old segment.
  rows=list(existing); output=[]
  for d,v in candidates:
   same=[r for r in rows if r.day==d]
   prev=next((r for r in reversed(rows) if r.day<d),None)
   nxt=next((r for r in rows if r.day>d),None)
+  def explain(reason):
+   if diagnostics is not None:
+    diagnostics[d]=reason+' | '+ ' · '.join(f'{label}: {r.day:%d.%m.%Y}, {r.value}, Nr. {r.number}, {r.source}' for label,r in [('Vorher',prev), *[('Vorhanden',x) for x in same], ('Nachher',nxt)] if r)
   if same and (not replace or len(same)!=1 or same[0].reset or same[0].source!=SOURCE):
+   explain('Bestehende Ablesung bleibt unverändert')
    output.append((d,v,'Vorhanden – geschützt',None)); continue
   if not number or any(r and r.number!=number for r in (prev,nxt,*same)) or (nxt and nxt.reset):
+   explain('Aktuelle Zählernummer fehlt oder benachbarte Messreihe / Wechsel passt nicht')
    output.append((d,v,'Zählerwechsel / Nummer prüfen',None)); continue
   candidate=SimpleNamespace(day=d,value=v,number=number,reset=False,source=SOURCE,id=same[0].id if same else None)
   trial=sorted([r for r in rows if r not in same]+[candidate],key=lambda r:r.day)
   try: validate(trial,temperature)
-  except ValueError:
+  except ValueError as exc:
+   explain(str(exc))
    output.append((d,v,'Messreihe prüfen',None)); continue
   rows=trial; output.append((d,v,'Ersetzen' if same else 'Neu',candidate))
  return output

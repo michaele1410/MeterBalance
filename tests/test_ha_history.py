@@ -39,3 +39,19 @@ class StatisticUnits(unittest.TestCase):
   for unit in (None,'W'):
    with self.assertRaisesRegex(ValueError,'HA-Statistikeinheit.*Zählereinheit'):
     convert_statistic(5,unit,'kWh')
+
+class RC6(unittest.TestCase):
+ def test_daily_temperature_dst(self):
+  from ha_history import day_hours,ZONE
+  from datetime import timedelta,time
+  for d,n in [(date(2026,3,29),23),(date(2026,10,25),25)]:
+   self.assertEqual(day_hours(d),n)
+   a=datetime.combine(d,time.min,ZONE).astimezone(timezone.utc)
+   rows=[dict(end=(a+timedelta(hours=i+1)).timestamp()*1000,mean=i) for i in range(n)]
+   self.assertEqual(samples(rows,d,d,'day',True,'daily'),[(d,D(n-1)/2)])
+   self.assertEqual(samples(rows[:-1],d,d,'day',True,'daily'),[])
+ def test_conflict_details(self):
+  d=date(2026,8,4); r=S(day=d,value=D(10),number='A',reset=False,source='excel',id=1); details={}
+  plan([r],[(date(2026,8,5),D(5))],'A',diagnostics=details)
+  self.assertIn('rückläufigen',details[date(2026,8,5)])
+  self.assertIn('10',details[date(2026,8,5)])

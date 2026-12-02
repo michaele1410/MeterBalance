@@ -2,16 +2,16 @@ from datetime import date
 from decimal import Decimal
 from flask import request,render_template,flash,redirect
 from itsdangerous import URLSafeTimedSerializer
-from ha_history import fetch,samples,plan,SOURCE,convert_statistic
+from ha_history import fetch,samples,plan,SOURCE,convert_statistic,expected_dates
 
 def register(app,db,Meter,Reading,auth,history,kind):
  @app.route('/integration/history',methods=['GET','POST'])
  @auth
  def ha_history():
-  today=date.today(); start=today.replace(month=1,day=1); end=today; period='day'; replace=False
+  today=date.today(); start=today.replace(month=1,day=1); end=today; period='day'; replace=False; temperature_mode='boundary'; summaries=[]; energy_dates={}
   meters=Meter.query.filter_by(archived=False).filter(Meter.entity.isnot(None),Meter.entity!='').order_by(Meter.name).all()
   selected=[m.id for m in meters]; preview=None; messages=[]; count=0; token=None
-  signer=URLSafeTimedSerializer(app.secret_key,salt='ha-history-rc5')
+  signer=URLSafeTimedSerializer(app.secret_key,salt='ha-history-rc6')
   def snapshot(m):
    return [m.entity,m.unit,m.number,kind(m),[[r.id,str(r.day),str(r.value),r.number,r.source,bool(r.reset)] for r in history(m)]]
   try:
@@ -29,23 +29,34 @@ def register(app,db,Meter,Reading,auth,history,kind):
     db.session.commit();flash(f'{count} historische Ablesungen gespeichert');return redirect('/integration/history')
    if request.method=='POST':
     start=date.fromisoformat(request.form['start']);end=date.fromisoformat(request.form['end']);period=request.form['period'];replace='replace' in request.form
+    temperature_mode=request.form.get('temperature_mode','boundary')
+    if temperature_mode not in ('boundary','daily'): raise ValueError('Temperaturmodus prüfen')
     selected=[int(x) for x in request.form.getlist('meters')]; chosen=[m for m in meters if m.id in selected]
     if not chosen or not start<=end<=today or (end-start).days>366*5 or period not in ('day','week','month'): raise ValueError('Zähler, Intervall und Zeitraum (maximal fünf Jahre) prüfen')
     units,data=fetch(list(dict.fromkeys(m.entity for m in chosen)),start,end); preview=[];payload=[]
     for m in chosen:
+     summary=dict(name=m.name,first=None,last=None,missing=[],hours=0,rows=[],error=None,unit=units.get(m.entity),target=m.unit)
+     summaries.append(summary)
      try:
-      temp=kind(m)=='temperature'; raw=samples(data.get(m.entity,[]),start,end,period,temp)
+      temp=kind(m)=='temperature'; raw=samples(data.get(m.entity,[]),start,end,period,temp,temperature_mode)
       messages.append(f'{m.name}: {len(data.get(m.entity,[]))} Statistikstunden, {len(raw)} passende Zeitgrenzen; HA-Einheit: {units.get(m.entity) or "nicht geliefert"}, Zählereinheit: {m.unit}.')
+      missing=sorted(set(expected_dates(start,end,period))-{d for d,v in raw})
+      summary.update(first=raw[0][0] if raw else None,last=raw[-1][0] if raw else None,missing=missing,hours=len(data.get(m.entity,[])))
       if not raw: continue
       values=[(d,convert_statistic(v,units.get(m.entity),m.unit)) for d,v in raw]
-      result=plan(history(m),values,m.number,temp,replace); accepted=[]
+      diagnostics={}; result=plan(history(m),values,m.number,temp,replace,diagnostics); accepted=[]
       for d,v,status,r in result:
-       preview.append((m.name,d,v,m.unit,status))
+       preview.append((m.name,d,v,m.unit,status)); summary["rows"].append((d,v,m.unit,status,diagnostics.get(d,"")))
        if r: accepted.append([str(d),str(v),r.id]);count+=1
+      if kind(m) in ("pv","bkw","charge","discharge","import","export"):
+       energy_dates.setdefault(kind(m),[]).append({r.day for r in history(m)} | {date.fromisoformat(x[0]) for x in accepted})
       if accepted: payload.append(dict(id=m.id,snapshot=snapshot(m),rows=accepted))
       messages.append(f'{m.name}: {len(raw)} verfügbare Zeitgrenzen; fehlende Zeitgrenzen werden ausgelassen.')
-     except (ValueError,ArithmeticError) as e: messages.append(f'{m.name}: {e}')
+     except (ValueError,ArithmeticError) as e: messages.append(f'{m.name}: {e}'); summary["error"]=str(e)
     token=signer.dumps(payload)
   except Exception as e:
    db.session.rollback();app.logger.warning('HA-Historie fehlgeschlagen: %s',type(e).__name__);flash(str(e) if isinstance(e,ValueError) else 'Historienabfrage fehlgeschlagen oder Vorschau abgelaufen. HA-Verbindung prüfen.');preview=None
-  return render_template('ha_history.html',meters=meters,selected=selected,start=start,end=end,period=period,replace=replace,preview=preview,messages=messages,count=count,token=token)
+  roles=("pv","bkw","charge","discharge","import","export")
+  common=set.intersection(*(set.intersection(*energy_dates[k]) for k in roles)) if all(k in energy_dates for k in roles) else set()
+  common={d for d in common if start<=d<=end}
+  return render_template('ha_history.html',meters=meters,selected=selected,start=start,end=end,period=period,replace=replace,preview=preview,messages=messages,count=count,token=token,summaries=summaries,temperature_mode=temperature_mode,energy_dates=energy_dates,common=common)
