@@ -33,3 +33,16 @@ def finance_summary(costs):
     expense=[c['total'] for c in costs if not c['income'] and c['total'] is not None]
     income=[c['total'] for c in costs if c['income'] and c['total'] is not None]
     return dict(expense=sum(expense) if expense else None,income=sum(income) if income else None,net=sum(expense)-sum(income) if expense and income else None)
+
+
+def projected_advances(contracts, advances, start, end):
+    import calendar
+    total=Decimal(0)
+    for i in range((end-start).days+1):
+        d=start+timedelta(days=i)
+        cs=[c for c in contracts if c.start and c.start<=d and (not c.end or d<=c.end)]
+        if len(cs)!=1: return None
+        aa=[a for a in advances if a.contract_id==cs[0].id and a.start<=d]
+        if not aa: return None
+        total+=max(aa,key=lambda a:a.start).amount/Decimal(calendar.monthrange(d.year,d.month)[1])
+    return total

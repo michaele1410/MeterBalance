@@ -211,9 +211,13 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
    temps=[t for t in meters if roles[t.id]=="temperature" and t.unit=="°C"]
    model=weather_model(data[m.id],{r.day:r.value for r in history(temps[0])},actual_costs,date.today()) if k=="heat" and len(temps)==1 else None
    projection,method=tariff_projection(year,date.today(),data[m.id],actual_costs,future_price,curve=curve,start=max(start,contract_window(cs,start.year)),end=end+timedelta(days=1),weather=model,dated_curve=True) if start<=date.today()<=end and (end-start).days>=30 else (None,None)
+   forecast_advance=None
+   if projection is not None:
+    from reporting import projected_advances
+    forecast_advance=projected_advances(cs,adv,max(start,contract_window(cs,start.year)),end)
    from dashboard import monthly_money
    expected=max(0,(min(end,date.today()-timedelta(days=1))-start).days+1)
-   costs.append(dict(expected=expected,monthly=monthly_money(data[m.id],actual_costs,actual_advances,year,start,end),curve=[float(curve[y,month]) if (y,month) in curve else None for y,month in keys] if projection is not None else None,water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if actual_costs else None,missing=missing,before=before,outside=outside,forecast_start=max(start,contract_window(cs,start.year)),days=days,paid=paid if actual_advances else None,comparable_total=sum(actual_costs[d] for d in actual_advances) if actual_advances else None,income=k=='export'))
+   costs.append(dict(forecast_advance=forecast_advance,expected=expected,monthly=monthly_money(data[m.id],actual_costs,actual_advances,year,start,end),curve=[float(curve[y,month]) if (y,month) in curve else None for y,month in keys] if projection is not None else None,water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if actual_costs else None,missing=missing,before=before,outside=outside,forecast_start=max(start,contract_window(cs,start.year)),days=days,paid=paid if actual_advances else None,comparable_total=sum(actual_costs[d] for d in actual_advances) if actual_advances else None,income=k=='export'))
   energy=[]
   factor={'Wh':Decimal('.001'),'kWh':Decimal(1),'MWh':Decimal(1000)}
   required=('import','export','pv','bkw','charge','discharge')
