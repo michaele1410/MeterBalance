@@ -2,3 +2,5 @@
 
 .finance-section{margin:28px 0}.finance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:12px 0}.finance-metrics div{border-top:1px solid var(--edge);padding-top:8px}.finance-metrics small,.finance-metrics strong{display:block}.finance-metrics small{color:var(--muted);font-size:.75rem}.finance-metrics strong{font-size:1.05rem}
 .energy-flow{margin:16px 0}.flow-svg{display:block;width:100%;max-width:680px;margin:12px auto}.flow-node rect{fill:var(--panel,#fff);stroke:var(--edge);stroke-width:1.2}.energy-flow .finance-metrics{max-width:800px;margin-inline:auto}
+
+.finance-grid{align-items:start}.finance-grid .dash-card{min-height:0}

@@ -26,4 +26,6 @@ def range_profile(rows,a,b,period,temperature=False,today=None):
  for d,v in (((r.day,r.value) for r in rows) if temperature else daily(rows)):
   if a<=d<=b and (d<=today if temperature else d<today): groups[key(d)].append(v);covered.add(d)
  vals=[float(sum(g)/len(g) if temperature else sum(g)) if g else None for g in groups.values()]; n=sum(map(len,groups.values()))
- return dict(values=vals,total=float(sum(map(sum,groups.values()))/(n if temperature else 1)) if n else None,days=len(covered),expected=max(0,(min(b,today if temperature else today-timedelta(days=1))-a).days+1),temperature=temperature)
+ from reporting import coverage_detail
+ direct,estimated=coverage_detail(rows,a,b,today) if not temperature else (len(covered),0)
+ return dict(direct=direct,estimated=estimated,values=vals,total=float(sum(map(sum,groups.values()))/(n if temperature else 1)) if n else None,days=len(covered),expected=max(0,(min(b,today if temperature else today-timedelta(days=1))-a).days+1),temperature=temperature)
