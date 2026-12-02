@@ -416,3 +416,9 @@ Die Wärmeprognose nutzt bei genau einem Celsius-Temperaturzähler ein einfaches
 
 ### RC9 – Navigation und Auswertungen
 Startseite ist die Auswertung; vier Hauptmenüpunkte und vier Analysebereiche. Einstellungen bündeln bestehende Verwaltungsseiten. Tages- und Wochenauflösung für Verbrauch; Soll-Abschlagsvergleich bei vollständiger Prognose; Wärme-Modellvoraussetzungen sichtbar. Bestehende URLs bleiben erreichbar. Keine Datenmigration. Weitere UX-Wünsche (u.a. Auditlog, automatische Backups, Einzugs-/Abrechnungszeiträume und vollständige Modellvisualisierung) sind noch offen.
+
+### RC10
+Wärme & Klima zeigt Modellparameter, warme/kalte Tage und gemeinsame tägliche Wärme-/Temperaturdiagramme. Finanzen zeigt den rechnerischen monatlichen Durchschnittsabschlag bei vollständigen Kalendermonaten und vorhandener Prognose. Auswertungszeitraum und Auflösung werden in der Sitzung gespeichert. Keine Schemaänderung.
+
+### RC11 – CI-Korrektur
+Der Smoke-Test prüft die beabsichtigte Weiterleitung von `/` nach `/analytics` und den erfolgreichen Aufruf der Zielseite. Die Einstellungsseite wird ebenfalls geprüft. GitHub Actions für Checkout, Python und Artefakte wurden aktualisiert. Keine neuen ENVs oder Datenbankmigrationen.

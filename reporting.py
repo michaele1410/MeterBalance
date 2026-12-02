@@ -46,3 +46,19 @@ def projected_advances(contracts, advances, start, end):
         if not aa: return None
         total+=max(aa,key=lambda a:a.start).amount/Decimal(calendar.monthrange(d.year,d.month)[1])
     return total
+
+
+def weather_diagnostics(pairs):
+    warm=[x for x in pairs if x[3]==0]
+    cold=[x for x in pairs if x[3]>0]
+    base=sum(x[1] for x in warm)/Decimal(len(warm)) if warm else None
+    slope=(sum(x[1]-base for x in cold)/sum(x[3] for x in cold)) if base is not None and cold else None
+    return dict(warm=len(warm),cold=len(cold),base=base,slope=slope,ready=len(warm)>=10 and len(cold)>=20 and slope is not None and slope>0)
+
+
+def monthly_recommendation(projection,start,end,income=False):
+    if projection is None or income or start.day!=1: return None
+    import calendar
+    if end.day!=calendar.monthrange(end.year,end.month)[1]: return None
+    months=(end.year-start.year)*12+end.month-start.month+1
+    return projection/Decimal(months) if months>=1 else None

@@ -17,7 +17,11 @@ with app.app_context():
   with app.test_client() as client:
    from app import User
    with client.session_transaction() as session: session['uid']=User.query.first().id
-   for path in ['/','/batch','/manage','/analytics?range=custom&from=2024-12-30&to=2025-01-02','/balance?year=2025']:
+   root=client.get('/')
+   assert root.status_code==302 and root.headers.get('Location')=='/analytics', (root.status_code,root.headers.get('Location'))
+   landing=client.get('/',follow_redirects=True)
+   assert landing.status_code==200 and landing.request.path=='/analytics', (landing.status_code,landing.request.path)
+   for path in ['/batch','/manage','/settings','/analytics?range=custom&from=2024-12-30&to=2025-01-02','/balance?year=2025']:
     response=client.get(path);assert response.status_code==200,(path,response.status_code)
    assert b'CI smoke water' in response.data
    response=client.get('/backup')
