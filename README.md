@@ -10,7 +10,7 @@
 
 MeterBalance ersetzt die manuelle Verwaltung von Zählerständen in Tabellenkalkulationen durch eine zentrale Webanwendung. Strom, Wasser, Fernwärme, Photovoltaik und Batteriespeicher lassen sich gemeinsam auswerten. Historische Tarife, Abschläge und Zählerwechsel ermöglichen eine nachvollziehbare Kostenübersicht. Home Assistant kann Messwerte automatisch liefern, ist aber keine Voraussetzung für manuelle Ablesungen.
 
-> **Status:** Release Candidate `v0.3.0-beta.1-rc7`. Die Anwendung befindet sich vor der endgültigen Beta-Freigabe. Die vorgesehenen PostgreSQL-, Browser- und ARM64-Integrationstests müssen noch erfolgreich ausgeführt und der Betrieb auf dem Zielsystem abgenommen werden. Siehe [RELEASE-CHECK.md](RELEASE-CHECK.md).
+> **Status:** Release Candidate `v0.3.0-beta.1-rc8`. Die Anwendung befindet sich vor der endgültigen Beta-Freigabe. Die vorgesehenen PostgreSQL-, Browser- und ARM64-Integrationstests müssen noch erfolgreich ausgeführt und der Betrieb auf dem Zielsystem abgenommen werden. Siehe [RELEASE-CHECK.md](RELEASE-CHECK.md).
 
 ## Inhaltsverzeichnis
 
@@ -302,7 +302,7 @@ Beispielantwort (fiktive Daten):
 Aktueller Kandidat:
 
 ```yaml
-image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc7
+image: ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc8
 ```
 
 Gegenüber dev21 sind keine neuen Pflichtvariablen oder Schemaänderungen vorgesehen. Die Initialisierung legt fehlende Tabellen an und führt die vorhandenen Tarifmigrationen aus. Das bestehende Datenbankvolume, den Stack-Namen und `SECRET_KEY` beibehalten. Bei einem Rückwechsel beachten, dass ältere Versionen möglicherweise nicht mit neueren Datenbankschemata kompatibel sind; bei Bedarf den passenden gesicherten Dump wiederherstellen.
@@ -368,7 +368,7 @@ flask --app app run
 Nur für lokale Entwicklung; produktiv Gunicorn und HTTPS einsetzen. Alternativ lokal ein Image bauen:
 
 ```bash
-docker build -t ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc7 .
+docker build -t ghcr.io/michaele1410/meterbalance:v0.3.0-beta.1-rc8 .
 ```
 
 ### CI/CD und Prüfstatus
@@ -407,3 +407,9 @@ Ausklappbare Vorschau pro Zähler mit verfügbarem Zeitraum, fehlenden Terminen 
 
 ### RC7
 Kosten unterscheiden Tage vor Vertragsbeginn, außerhalb eines Vertrags und fehlende Bewertungen. Die Prognose kann ab Vertragsbeginn bzw. gewähltem Zeitraum bis zum Ende innerhalb des aktuellen Kalenderjahrs laufen, sofern mindestens 30 zusammenhängende bewertete Tage vorhanden sind. Keine automatische Prognose über Kalenderjahresgrenzen. Summen sind Teilbeträge. Die Energiebilanz zeigt erste und letzte gemeinsame Verbrauchstage. Eintagesintervalle und über mehrere Tage verteilte Mengen werden getrennt ausgewiesen. Wärme/Klima zeigt gemeinsame Tage und Heizgradtage (20/15); keine witterungsabhängige Prognose. Keine neuen ENVs oder Datenbankmigrationen.
+
+### RC8: Abrechnungszeitraum und Wärmeprognose
+
+Unter Bilanz & Kosten kann ein individueller Zeitraum über den Jahreswechsel gewählt werden. Auswertungen übernehmen den gewählten Zeitraum beim Wechsel zur Bilanz. Prognosen benötigen mindestens 30 zusammenhängende bewertete Tage ab Zeitraum- bzw. Vertragsbeginn und gültige zukünftige Tarife. Monatswerte sind nach Jahr und Monat getrennt.
+
+Die Wärmeprognose nutzt bei genau einem Celsius-Temperaturzähler ein einfaches Heizgradmodell (20 °C Raumtemperatur, 15 °C Heizgrenze). Mindestens zehn warme und zwanzig kalte gemeinsame Tage sind erforderlich. Für zukünftige Tage dienen vorhandene Temperaturen des Vorjahres als Näherung, keine Wettervorhersage. Bei fehlenden Temperaturen oder ungeeignetem Modell wird auf die bisherige saisonale bzw. lineare Methode zurückgegriffen. Temperaturmessungen sollten Tagesmittel sein. Keine neuen ENVs oder Datenbankmigrationen.

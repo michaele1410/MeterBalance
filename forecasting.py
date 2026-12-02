@@ -9,7 +9,7 @@ def annual_projection(year, days, total, missing, today):
     return total * Decimal(length) / Decimal(days)
 
 
-def tariff_projection(year, today, usage, actual_costs, price, curve=None, start=None, end=None):
+def tariff_projection(year, today, usage, actual_costs, price, curve=None, start=None, end=None, weather=None, dated_curve=False):
     """Use complete prior-year months as a seasonal profile, scaled to observed usage.
 
     Without a complete profile use the observed daily mean. Never fill historical
@@ -17,10 +17,11 @@ def tariff_projection(year, today, usage, actual_costs, price, curve=None, start
     """
     from datetime import timedelta
     import calendar
-    if year != today.year or len(actual_costs) < 30:
+    if len(actual_costs) < 30:
         return None, None
     start = start or date(year, 1, 1)
     end = end or date(year + 1, 1, 1)
+    if not start <= today <= end: return None, None
     observed = sorted(actual_costs)
     cutoff = observed[-1] + timedelta(days=1)
     if cutoff > today or cutoff > end or observed != [start + timedelta(days=i) for i in range((cutoff-start).days)]:
@@ -36,16 +37,46 @@ def tariff_projection(year, today, usage, actual_costs, price, curve=None, start
     baseline = sum(profile.get(d.month, Decimal(0)) for d in observed)
     seasonal = len(profile)==12 and baseline>0
     scale = actual/baseline if seasonal else actual/Decimal(len(observed))
+    weather_values = {}
+    if weather is not None:
+        d = cutoff
+        while d < end:
+            v = weather(d)
+            if v is None: break
+            weather_values[d] = v
+            d += timedelta(days=1)
+        if d != end: weather_values = {}
     total = sum(actual_costs.values())
     months = {}
     d = cutoff
     while d < end:
-        v = profile[d.month]*scale if seasonal else scale
+        v = weather_values[d] if weather_values else profile[d.month]*scale if seasonal else scale
         amount = price(d, v)
         if amount is None:
             return None, None
         total += amount
-        months[d.month]=months.get(d.month,Decimal(0))+amount
+        key = (d.year,d.month) if dated_curve else d.month
+        months[key]=months.get(key,Decimal(0))+amount
         d += timedelta(days=1)
     if curve is not None: curve.update(months)
-    return total, 'Saisonal (Vorjahr)' if seasonal else 'Linearer Verbrauch'
+    return total, 'Witterung (Vorjahrestemperatur, Näherung)' if weather_values else 'Saisonal (Vorjahr)' if seasonal else 'Linearer Verbrauch'
+
+
+def weather_model(usage, temperatures, observed, today):
+    """Conservative degree-day model with prior-year daily temperature normals (one year proxy)."""
+    from ranges import prior
+    from datetime import timedelta
+    days=[d for d in observed if d in temperatures]
+    if len(days)<30: return None
+    def degree(t): return max(Decimal(0),Decimal(20)-t) if t<15 else Decimal(0)
+    warm=[usage[d] for d in days if degree(temperatures[d])==0]
+    cold=[d for d in days if degree(temperatures[d])>0]
+    if len(warm)<10 or len(cold)<20: return None
+    base=sum(warm)/Decimal(len(warm))
+    slope=sum(usage[d]-base for d in cold)/sum(degree(temperatures[d]) for d in cold)
+    if slope<=0: return None
+    def predict(d):
+        p=prior(d)
+        if p>=today or p not in temperatures: return None
+        return base+slope*degree(temperatures[p])
+    return predict

@@ -166,11 +166,9 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
   from reporting import contract_window,day_class,finance_summary,heat_weather
   series=[];costs=[]; meters=Meter.query.filter_by(archived=False).all(); data={m.id:dict(daily(history(m))) for m in meters}; roles={m.id:kind(m) for m in meters}
   for m in meters:
-   k=roles[m.id]; rows=history(m); vals=monthly(rows,year) if k!='temperature' else [None]*12
-   if k=='temperature':
-    for i in range(12):
-     vs=[r.value for r in rows if r.day.year==year and r.day.month==i+1];vals[i]=sum(vs)/len(vs) if vs else None
-   series.append(dict(name=m.name,unit=m.unit,values=[float(v) if v is not None else None for v in vals]))
+   k=roles[m.id]; rows=history(m)
+   vals=range_profile(rows,start,end,'month',k=='temperature')['values']
+   series.append(dict(name=m.name,unit=m.unit,values=vals))
    if k not in ('import','export','water','heat'):continue
    cs=Contract.query.filter_by(meter_id=m.id).all();ts=Tariff.query.all();adv=Advance.query.all();total=Decimal(0);paid=Decimal(0);missing=0;days=0;advance_missing=0;before=0;outside=0;actual_costs={}; actual_advances={}; water_parts={}
    sewer=WastewaterTariff.query.filter_by(meter_id=m.id).order_by(WastewaterTariff.start).all()
@@ -209,10 +207,13 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
      amount+=v*(1-share)*sewer_rate(d,t)
     return amount+daily_fixed(t,d)
    curve={}
-   projection,method=tariff_projection(year,date.today(),data[m.id],actual_costs,future_price,curve=curve,start=max(start,contract_window(cs,year)),end=end+timedelta(days=1)) if end>=date.today() and start.year==year and end.year==year and (end-start).days>=30 else (None,None)
+   from forecasting import weather_model
+   temps=[t for t in meters if roles[t.id]=="temperature" and t.unit=="°C"]
+   model=weather_model(data[m.id],{r.day:r.value for r in history(temps[0])},actual_costs,date.today()) if k=="heat" and len(temps)==1 else None
+   projection,method=tariff_projection(year,date.today(),data[m.id],actual_costs,future_price,curve=curve,start=max(start,contract_window(cs,start.year)),end=end+timedelta(days=1),weather=model,dated_curve=True) if start<=date.today()<=end and (end-start).days>=30 else (None,None)
    from dashboard import monthly_money
    expected=max(0,(min(end,date.today()-timedelta(days=1))-start).days+1)
-   costs.append(dict(expected=expected,monthly=monthly_money(data[m.id],actual_costs,actual_advances,year,start,end),curve=[float(curve[month]) if month in curve else None for y,month in keys] if projection is not None else None,water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if actual_costs else None,missing=missing,before=before,outside=outside,forecast_start=max(start,contract_window(cs,year)),days=days,paid=paid if actual_advances else None,comparable_total=sum(actual_costs[d] for d in actual_advances) if actual_advances else None,income=k=='export'))
+   costs.append(dict(expected=expected,monthly=monthly_money(data[m.id],actual_costs,actual_advances,year,start,end),curve=[float(curve[y,month]) if (y,month) in curve else None for y,month in keys] if projection is not None else None,water_parts=[sum(x[i] for x in water_parts.values()) for i in range(3)] if k=='water' and days and not missing else None,projection=projection,method=method,name=m.name,total=total if actual_costs else None,missing=missing,before=before,outside=outside,forecast_start=max(start,contract_window(cs,start.year)),days=days,paid=paid if actual_advances else None,comparable_total=sum(actual_costs[d] for d in actual_advances) if actual_advances else None,income=k=='export'))
   energy=[]
   factor={'Wh':Decimal('.001'),'kWh':Decimal(1),'MWh':Decimal(1000)}
   required=('import','export','pv','bkw','charge','discharge')
@@ -241,5 +242,7 @@ def register(app,db,User,Meter,Reading,Contract,auth,history,usage,num,day):
  def balance():
   year=request.args.get('year',date.today().year,type=int)
   if not 1900<=year<=2100:year=date.today().year
-  return render_template('balance.html',**balance_data(year))
+  from ranges import bounds
+  start,end,mode=bounds(request.args,year,date.today())
+  return render_template('balance.html',range_mode=mode,**balance_data(year,start,end))
  return begin_login
